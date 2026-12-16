@@ -1,3 +1,5 @@
+import { checkCore } from "./capabilities/core.js";
+import { clientKnown, encryptionKnown } from "./capabilities/rules.js";
 import { isIni } from "./formats/ini.js";
 import {
   type Diagnostic,
@@ -8,18 +10,21 @@ import {
   type TargetSpec,
 } from "./ir.js";
 import { adapters } from "./registry.js";
-export const coreCapabilities: Record<string, readonly string[]> = {
-  "sing-box": ["1.10.0", "1.11.0", "1.12.0"],
-  mihomo: ["1.19.10"],
-  xray: ["25.6.8"],
-};
-export const clientCapabilities: Readonly<Record<string, string[]>> = {};
+
+export * from "./capabilities/rules.js";
+
+import { documentOK, errorCode } from "./boundary.js";
 export function targetSpec(target: Target): TargetSpec {
   return typeof target === "string"
     ? { format: target, scope: "nodes" }
     : target;
 }
 export function validate(d: DocumentIR, _options?: unknown): Diagnostic[] {
+  try {
+    documentOK(d);
+  } catch (e) {
+    return [issue(errorCode(e))];
+  }
   const errors: Diagnostic[] = [];
   const graph = new Map<string, string[]>();
   for (const n of d.nodes) {
@@ -49,6 +54,13 @@ export function validate(d: DocumentIR, _options?: unknown): Diagnostic[] {
         (n.auth !== undefined && n.authString !== undefined))
     )
       bad("hysteria");
+    if (
+      n.security.kind === "reality" &&
+      (n.security.pin !== undefined ||
+        n.security.certificates !== undefined ||
+        n.security.ech !== undefined)
+    )
+      bad("security.reality", "SECURITY_SEMANTIC_LOSS");
     if (n.protocol === "ss" && !n.method) bad("method");
     if (
       (n.protocol === "http" || n.protocol === "socks") &&
@@ -73,8 +85,12 @@ export function validate(d: DocumentIR, _options?: unknown): Diagnostic[] {
         Object.values({ ...t, kind: undefined }).some(
           (x) => x !== undefined,
         )) ||
-      (t.kind !== "grpc" && t.serviceName !== undefined) ||
-      (t.kind !== "xhttp" && (t.mode !== undefined || t.extra !== undefined)) ||
+      (t.kind !== "grpc" &&
+        (t.serviceName !== undefined || t.authority !== undefined)) ||
+      (t.kind !== "xhttp" &&
+        ((t.mode !== undefined &&
+          (t.kind !== "grpc" || !["gun", "multi"].includes(t.mode))) ||
+          t.extra !== undefined)) ||
       (t.kind === "grpc" && (t.path !== undefined || t.headers || t.host))
     )
       bad("transport", "TRANSPORT_UNSUPPORTED");
@@ -156,72 +172,6 @@ export function validate(d: DocumentIR, _options?: unknown): Diagnostic[] {
   for (const id of graph.keys()) visit(id, 0);
   return errors;
 }
-// Only configuration shapes exercised by scripts/verify.js qualify here.
-function verifiedBasic(n: ProxyNodeIR) {
-  const t = n.transport,
-    s = n.security;
-  if (
-    n.dependencies.length ||
-    n.udp !== undefined ||
-    s.insecure !== undefined ||
-    s.pin ||
-    s.ech ||
-    s.certificates ||
-    s.fingerprint ||
-    s.kind === "reality" ||
-    t.extra ||
-    t.earlyData !== undefined ||
-    t.earlyHeader !== undefined ||
-    t.host !== undefined
-  )
-    return false;
-  if (t.kind === "ws")
-    return (
-      n.protocol === "vless" &&
-      !n.flow &&
-      s.kind === "tls" &&
-      !s.alpn &&
-      !!t.headers &&
-      Object.keys(t.headers).join() === "Host" &&
-      typeof t.headers.Host === "string"
-    );
-  if (
-    t.kind !== "tcp" ||
-    (s.alpn && !(n.protocol === "tuic" && s.alpn.join() === "h3"))
-  )
-    return false;
-  switch (n.protocol) {
-    case "vless":
-      return s.kind === "none" && !n.flow;
-    case "ss":
-      return n.method === "aes-128-gcm" && !n.plugin;
-    case "vmess":
-      return n.alterId === 0 && n.cipher === "auto" && s.kind === "none";
-    case "trojan":
-      return s.kind === "tls";
-    case "anytls":
-      return (
-        n.checkSeconds === undefined &&
-        n.timeoutSeconds === undefined &&
-        n.minIdle === undefined
-      );
-    case "hysteria2":
-      return (
-        !n.ports &&
-        !n.obfs &&
-        n.upMbps === undefined &&
-        n.downMbps === undefined &&
-        n.hopSeconds === undefined
-      );
-    case "tuic":
-      return !n.congestion && s.alpn?.join() === "h3";
-    case "http":
-    case "socks":
-      return s.kind === "none" && !!n.username && !!n.password;
-    default:
-      return false;
-  }
-}
 export function check(n: ProxyNodeIR, target: TargetSpec) {
   const errors: Diagnostic[] = [],
     f = target.format,
@@ -273,6 +223,9 @@ export function check(n: ProxyNodeIR, target: TargetSpec) {
         : "#" + i;
     if (
       link &&
+      !/idle|xhttp|extra|mode|authority|header|transport|path|host|alpn|hop|port|congestion|packet|bandwidth/i.test(
+        key,
+      ) &&
       fromUri &&
       !/tls|security|insecure|pin|cert|verify|ech|auth|key|finger|sni|password|proxy|detour|flow|obfs|plugin|encrypt/i.test(
         key,
@@ -303,19 +256,31 @@ export function check(n: ProxyNodeIR, target: TargetSpec) {
     if (
       s.fingerprint !== undefined ||
       s.alpn !== undefined ||
-      (f !== "quantumult-x" &&
+      (p !== "trojan" &&
+        f !== "quantumult-x" &&
         (s.insecure !== undefined || s.sni !== undefined))
     )
       secure("tls");
     if (f === "surge" && n.fastOpen !== undefined) fail("fastOpen");
-    if (f === "loon" && s.kind === "tls") secure("tls");
+    if (p !== "trojan" && f === "loon" && s.kind === "tls") secure("tls");
   }
   if (n.udp !== undefined && f !== "mihomo" && !isIni(f)) fail("udp");
   if (s.pin !== undefined && f !== "mihomo") secure("pin");
   if (s.ech !== undefined && f !== "sing-box") secure("ech");
   if (s.certificates !== undefined && f !== "sing-box") secure("certificates");
   if (s.spiderX !== undefined && !link && f !== "xray") secure("spiderX");
-  if (p === "vless" && n.encryption !== undefined && n.encryption !== "none")
+  if (
+    t.kind === "grpc" &&
+    (t.authority !== undefined || t.mode !== undefined) &&
+    ((!link && f !== "xray") || (p === "vmess" && link))
+  )
+    fail("transport.grpc");
+  if (
+    p === "vless" &&
+    n.encryption !== undefined &&
+    n.encryption !== "none" &&
+    !encryptionKnown(target, n.encryption)
+  )
     secure("encryption");
   if (
     p === "ss" &&
@@ -384,41 +349,8 @@ export function check(n: ProxyNodeIR, target: TargetSpec) {
     )
       fail("bandwidth");
   }
-  const core = target.core;
-  if (core) {
-    const version = core.version;
-    if (
-      !Array.isArray(coreCapabilities[core.name]) ||
-      !coreCapabilities[core.name].includes(version) ||
-      (!link && core.name !== f)
-    )
-      errors.push({
-        ...issue("CORE_CAPABILITY_UNKNOWN", n, "core", "unknown", "analyze"),
-        target,
-      });
-    else if (
-      core.name === "sing-box" &&
-      version !== "1.12.0" &&
-      (p === "anytls" ||
-        (p === "hysteria2" && (n.ports || n.hopSeconds !== undefined)))
-    )
-      fail("protocol", "VERSION_UNSUPPORTED");
-    else if (
-      !adapters[
-        core.name as TargetSpec["format"]
-      ]?.capabilities.protocols.includes(p) ||
-      !adapters[
-        core.name as TargetSpec["format"]
-      ]?.capabilities.transports.includes(t.kind)
-    )
-      fail("protocol", "VERSION_UNSUPPORTED");
-    else if (link || core.features?.length || !verifiedBasic(n))
-      errors.push({
-        ...issue("CORE_CAPABILITY_UNKNOWN", n, "core", "unknown", "analyze"),
-        target,
-      });
-  }
-  if (target.client)
+  errors.push(...checkCore(n, target));
+  if (target.client && !clientKnown(n, target))
     errors.push({
       ...issue("CLIENT_CAPABILITY_UNKNOWN", n, "client", "unknown", "analyze"),
       target,

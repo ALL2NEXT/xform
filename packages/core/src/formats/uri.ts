@@ -11,6 +11,7 @@ import {
   type Transport,
 } from "../ir.js";
 import { embedded } from "../json.js";
+import { anyTime, xhttp } from "./dialects.js";
 import { Reader } from "./reader.js";
 import { readSSR, writeSSR } from "./ssr.js";
 
@@ -60,14 +61,14 @@ function vmess(body: string, base: Base): ProxyNodeIR {
       headers: host ? { Host: host } : undefined,
       path: net === "grpc" ? undefined : path || undefined,
       serviceName: net === "grpc" ? path : undefined,
-    },
+    } as Transport,
     security: {
       kind: tls === "tls" ? "tls" : "none",
       sni: r.text("sni") || undefined,
       alpn: r.text("alpn")?.split(",").filter(Boolean),
       fingerprint: r.text("fp") || undefined,
       insecure: r.flag("allowInsecure"),
-    },
+    } as Security,
   };
   r.finish();
   return n;
@@ -79,6 +80,11 @@ export function readUri(raw: string, base: Base): ProxyNodeIR {
     [scheme, body] = split(url, "://");
   let p = scheme.toLowerCase(),
     address = str(body);
+  if (
+    (p === "ssr" || p === "vmess") &&
+    (query !== undefined || label !== undefined)
+  )
+    throw Error("FIELD_UNREPRESENTABLE");
   if (p === "ssr") return readSSR(address, base);
   if (p === "vmess") return vmess(address, base);
   if (p === "hy2") p = "hysteria2";
@@ -130,8 +136,16 @@ export function readUri(raw: string, base: Base): ProxyNodeIR {
         encryption: r.text("encryption"),
       };
       break;
-    case "trojan":
     case "anytls":
+      proto = {
+        protocol: p,
+        password: dec(auth),
+        checkSeconds: anyTime(r, "idle_session_check_interval"),
+        timeoutSeconds: anyTime(r, "idle_session_timeout"),
+        minIdle: anyTime(r, "min_idle_session", true),
+      };
+      break;
+    case "trojan":
       proto = { protocol: p, password: dec(auth) };
       break;
     case "hysteria2":
@@ -181,30 +195,40 @@ export function readUri(raw: string, base: Base): ProxyNodeIR {
     !["tls", "reality", "none"].includes(sec)
   )
     throw Error("SECURITY_SEMANTIC_LOSS");
-  const security: Security = {
+  const security = {
     kind: sec as Security["kind"],
     sni: r.text("sni"),
     fingerprint: r.text("fp"),
     alpn: r.text("alpn")?.split(","),
-    insecure: r.flag("insecure", "allowInsecure", "skip-cert-verify"),
+    insecure: r.flag(
+      "insecure",
+      "allowInsecure",
+      "allow_insecure",
+      "skip-cert-verify",
+    ),
     publicKey: r.text("pbk"),
     shortId: r.text("sid"),
     spiderX: r.text("spx"),
-  };
+  } as Security;
   const net = kind(r.text("type")),
+    opts = net === "xhttp" ? xhttp(r) : undefined,
     host = r.text("host"),
     extra = r.text("extra");
-  const transport: Transport = {
-    kind: net,
-    path: r.text("path"),
-    serviceName: r.text("serviceName"),
-    mode: r.text("mode"),
-    extra: extra === undefined ? undefined : obj(embedded(extra)),
-    headers: net === "ws" && host !== undefined ? { Host: host } : undefined,
-    host: net === "ws" ? undefined : host,
-  };
+  const transport =
+    opts ??
+    ({
+      kind: net,
+      authority: r.text("authority"),
+      path: r.text("path"),
+      serviceName: r.text("serviceName"),
+      mode: r.text("mode"),
+      extra: extra === undefined ? undefined : obj(embedded(extra)),
+      headers: net === "ws" && host !== undefined ? { Host: host } : undefined,
+      host: net === "ws" ? undefined : host,
+    } as Transport);
   r.finish();
   for (const [path, value] of [
+    ["scheme", scheme],
     ["server", server],
     ["port", port],
     ["userinfo", auth],
@@ -228,7 +252,10 @@ export function readUri(raw: string, base: Base): ProxyNodeIR {
     transport,
   };
 }
-export function writeUri(n: ProxyNodeIR) {
+export function writeUri(
+  n: ProxyNodeIR,
+  target?: import("../ir.js").TargetSpec,
+) {
   const t = n.transport,
     s = n.security,
     p = n.protocol,
@@ -290,6 +317,7 @@ export function writeUri(n: ProxyNodeIR) {
         host,
         path: t.path,
         serviceName: t.serviceName,
+        authority: t.authority,
         mode: t.mode,
         extra: JSON.stringify(t.extra),
         fp: s.fingerprint,
@@ -308,8 +336,12 @@ export function writeUri(n: ProxyNodeIR) {
     }
     if (p === "tuic") q.congestion_control = n.congestion;
     if (s.insecure !== undefined)
-      q[p === "trojan" || p === "vless" ? "allowInsecure" : "insecure"] =
-        Number(s.insecure);
+      q[
+        (p === "trojan" || p === "vless") &&
+        target?.client?.name.toLowerCase() !== "v2rayng"
+          ? "allowInsecure"
+          : "insecure"
+      ] = Number(s.insecure);
   }
   const query = Object.entries(q)
     .filter(([, v]) => v !== undefined)

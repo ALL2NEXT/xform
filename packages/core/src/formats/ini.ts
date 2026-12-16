@@ -48,6 +48,7 @@ export function readIni(line: string, b: Base, f: Ini): ProxyNodeIR {
   const address = str(parts.shift());
   const [server, port] = q ? split(address, ":") : [address, parts.shift()];
   const params: Obj = Object.create(null);
+  if (loon && type === "trojan") params.password = unquote(str(parts.shift()));
   if (loon && type === "shadowsocks") {
     params.method = str(parts.shift());
     params.password = unquote(str(parts.shift()));
@@ -68,16 +69,25 @@ export function readIni(line: string, b: Base, f: Ini): ProxyNodeIR {
   }
   const r = new Reader(params, b, f);
   b.name = q ? str(r.text("tag")) : left.trim();
-  const security: Security = {
-    kind: type === "https" || (q && r.flag("over-tls")) ? "tls" : "none",
-  };
+  const security = {
+    kind:
+      (!q && type === "trojan") || type === "https" || (q && r.flag("over-tls"))
+        ? "tls"
+        : "none",
+  } as Security;
   if (q) {
     security.sni = r.text("tls-host");
     const verify = r.flag("tls-verification");
     if (verify !== undefined) security.insecure = !verify;
   }
+  if (!q && type === "trojan") {
+    security.sni = r.text(loon ? "tls-name" : "sni");
+    security.insecure = r.flag("skip-cert-verify");
+  }
   let proto: Protocol;
-  if (type === "http" || type === "https")
+  if (type === "trojan")
+    proto = { protocol: "trojan", password: str(r.text("password")) };
+  else if (type === "http" || type === "https")
     proto = {
       protocol: "http",
       username: r.text("username"),
@@ -119,7 +129,11 @@ export function writeIni(n: ProxyNodeIR, f: Ini) {
   const parts: string[] = [];
   if (q)
     parts.push(
-      (n.protocol === "ss" ? "shadowsocks" : "http") +
+      (n.protocol === "ss"
+        ? "shadowsocks"
+        : n.protocol === "trojan"
+          ? "trojan"
+          : "http") +
         "=" +
         safe(n.server) +
         ":" +
@@ -133,13 +147,23 @@ export function writeIni(n: ProxyNodeIR, f: Ini) {
           ? loon
             ? "Shadowsocks"
             : "ss"
-          : s.kind === "tls"
-            ? "https"
-            : "http"),
+          : n.protocol === "trojan"
+            ? "trojan"
+            : s.kind === "tls"
+              ? "https"
+              : "http"),
       safe(n.server),
       String(n.port),
     );
-  if (n.protocol === "ss") {
+  if (n.protocol === "trojan") {
+    parts.push(
+      loon ? '"' + safe(n.password) + '"' : "password=" + safe(n.password),
+    );
+    if (!q && s.sni !== undefined)
+      parts.push((loon ? "tls-name=" : "sni=") + safe(s.sni));
+    if (!q && s.insecure !== undefined)
+      parts.push("skip-cert-verify=" + s.insecure);
+  } else if (n.protocol === "ss") {
     if (loon) parts.push(safe(n.method), '"' + safe(n.password) + '"');
     else
       parts.push(

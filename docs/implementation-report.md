@@ -1,37 +1,40 @@
-# xform 0.1.0 实现报告
+# xform 0.2.0 第二阶段实现报告
 
-本地验收日期为 2026-12-16。初始仓库只有 Git 元数据。已建立独立 pnpm 工作区、核心、预设、Worker 示例、CI、测试和文档。没有发布、部署或推送。
+起点为 main 的 c372525cabccfff4bfb822acda06749da8950e9d。基于现有仓库增量开发，没有改动外部应用、发布 npm、部署或推送。
 
-## 已实现
+## 改动和已有缺陷
 
-- 同步 TypeScript SDK，ESM、IIFE、声明、JSON 桥接。核心没有网络、文件、客户端运行控制或动态脚本执行。
-- 双层 IR、按来源保存原文、字段追踪、批量解析、语义去重、重名消歧、ID 引用和循环检查。提供 strict、best-effort、节点投影、完整配置保守投影及显式 hydrate。
-- URI、Base64、Mihomo、sing-box、Xray 五种节点级双向适配器。公共协议覆盖 SS、VMess、VLESS、Trojan、HTTP 和 SOCKS。另有 SSR、AnyTLS、Hysteria、Hysteria2、TUIC、WireGuard 等按目标能力映射的子集。详见[协议表](protocols.md)。
-- Surge、Loon、Quantumult X 支持部分代理段。WireGuard 保留多 Peer，按明确版本生成 sing-box outbound 或 endpoint。OpenVPN 仅提取与提示。
-- 提取部分组、链、规则、默认动作、DNS、入站及外部规则集。可选择来源或注入目标预设。预设包含本地监听、日志及可选 Mihomo DNS/规则。Demo 提供表单、诊断、IR、复制及 POST 接口，未启用订阅拉取。
-
-## 实测
-
-| 检查 | 结果 |
+| 初版行为 | 本次处理 |
 | --- | --- |
-| pnpm 10.20.0 冻结锁文件安装 | 通过。Windows 使用 hoisted 布局。pnpm 提示忽略 esbuild 安装脚本，平台二进制实际构建成功 |
-| TypeScript 5.9.3 strict、NodeNext 声明独立检查、Biome lint | 通过 |
-| Node 24.15.0 测试 | 100 通过，0 失败，0 跳过。包含真实文本往返、跨格式、策略、资源上限、1500 次确定性畸形输入及运行时测试 |
-| 核心配置校验 | 67/67 通过。Xray 25.6.8 为 8，Mihomo 1.19.10 为 17，sing-box 1.10.0、1.11.0、1.12.0 分别为 13、13、16 |
-| IIFE | 本机 Chrome、浏览器 Web Worker、裸 QuickJS WASM 均通过转换冒烟测试 |
-| ESM | Node、Bun 1.4.2 验证。workerd 2026-12-14 本地 Worker 入口测试通过 |
-| 客户端 | 仅复现 v2rayN AnyTLS 输入样例并查阅部分客户端源码。未验证任何客户端完整导入流程 |
+| 预检允许就认为依赖存在 | pipeline 在编码和字段审计后重新计算可用图。编码失败向依赖方传播，finalize 在合并预设之后检查最终引用 |
+| 节点生成就统一标记 normalized | audit 重新解码实际行并检查字段叶子，记录源和目标路径。WireGuard endpoint 独立记账。遗漏安全参数会拒绝该节点 |
+| 策略错误阻断无关节点 | 按 scope 区分策略诊断和必要依赖，保留 excluded-by-scope |
+| 去重依赖文档 ID 并丢弃重复来源 | semantic 对依赖链自底向上编号，保留 provenance，无法理解的扩展不合并 |
+| 版本数组和空客户端表 | 版本比较、生命周期、字段类型、构建标记、核心组合和客户端版本证据分离。新增 Xray 25.9.5 |
+| 公共类型过宽、仅文本有限制 | ir/layers 判别联合，boundary 检查 IR、目标、选项、Hydrate 与预算，输出长度有限制 |
+| 仅有基础文本往返测试 | 新增 compareSemantics、roundtrip、getCapabilities、getSupportedFormats、getSupportedProtocols 和 emitFragments |
+| 校验脚本绑定 Windows | 固定三平台归档 URL 与摘要，增加独立定期和手动 CI、NodeNext 声明及裸引擎测试 |
 
-| 产物 | 原始字节 | gzip 字节 |
-| --- | ---: | ---: |
-| dist/index.js | 94525 | 32648 |
-| dist/xform.iife.js | 95035 | 32871 |
+扩展 AnyTLS 显式时长、XHTTP 复合选项和冲突处理、gRPC authority 和模式、VLESS 版本门控、Trojan 三种 INI 写法及 WireGuard CONF 双向。OpenVPN 仅做结构化提取，内嵌内容不再当作独立 remote。Mihomo 逻辑表达式保留嵌套顺序，跨核心不确定时拒绝。Worker 本地示例增加字段报告，未更新线上版本。
 
-产物目录位于 packages/core。两种 JS 均通过禁用宿主标识符的语法树检查。详细样本、依据及版本见[互操作记录](interoperability.md)。外部校验只证明这些样本被程序接受，未验证实际连接效果或协议握手。
+## 验收结果
 
-## 尚未完成与维护重点
+- 冻结安装、TypeScript strict、Biome lint、NodeNext 声明检查、ESM、IIFE 和禁用宿主标识符审查通过。Windows 使用 npx 调用 pnpm 10.20.0。npm 对 pnpm 专用的 node-linker 设置发出提示。
+- Node 24.15.0 共 123 项通过，0 失败、0 跳过。保留原有 100 项，新增 23 项。原语义测试排除新增来源元数据，重复链的期望按修复后的行为更新。
+- 回归涵盖编码器异常、TLS 故意漏写、未知扩展、字段路径、版本、时间溢出、嵌套逻辑规则、多 Peer、作用域、恶意对象和 Hydrate 引用。保留 1500 次畸形文本测试，另做 300 轮结构化输入组合测试。
+- [真实核心检查](interoperability.md) 在 Windows x64 上 79/79 通过。sing-box 1.10.0、1.11.0、1.12.0 分别为 13、13、16 项，Mihomo 1.19.10 为 18 项，Xray 25.6.8、25.9.5 分别为 9、10 项。只确认配置接受情况，未执行网络握手。
+- [客户端证据](client-compatibility.md) 为 v2rayNG 2.3.15、v2rayN 7.25.6、NekoBox 1.4.2 共六份固定源码哈希核对。**实际执行第三方客户端导入验证为 0 项**，不可标为 runtime-verified。
+- Node、Chrome、Web Worker、QuickJS WASM 测试通过。Bun ESM 往返返回 normalized-equivalent。本地 workerd 2026-12-14 测试通过。Linux x64、macOS ARM64 共 12 个归档摘要通过，异平台程序及远端 CI 未运行。
 
-1. P0 的主流程已运行，但尚未覆盖所有协议组合和版本默认值。优先建立可重复的 v2rayN、v2rayNG、NekoBox、Shadowrocket 导入验证。尚未验证 Android 原生 QuickJS、iOS JavaScriptCore、Tauri、线上 Cloudflare 环境。Bun 运行不能替代 iOS 验证。
-2. 尚无完整客户端和构建特性数据库。未知参数可能导致节点被拒绝。VLESS 新加密、XHTTP 方言、复杂插件、更多证书和 ECH 选项、HTTP/2、mKCP、QUIC 等需继续核对。字段来源与状态未覆盖每个嵌套叶子；没有完整的默认等价证明。
-3. P1 仅实现子集。未生成 Naive、MASQUE、OpenVPN、WireGuard CONF，未展开多用户 Xray、远程 provider 或复杂平台配置。INI 仅支持简单字段，含特殊分隔符时拒绝输出。混合输入边界存在歧义时需要调用方分块。
-4. 未实现通用 DNS 迁移、完整逻辑 AST、复杂策略合并及脚本等跨平台功能。现有组与规则投影范围有限。完整 profile 遇到无法表达的内容时保守拒绝。资源保护是预算与回归测试，未进行独立安全审计。
+| 产物 | 初版字节 | 当前字节 | 增量 | 当前 gzip |
+| --- | ---: | ---: | ---: | ---: |
+| ESM | 94525 | 126866 | +32341 | 42976 |
+| IIFE | 95035 | 127388 | +32353 | 43195 |
+
+## 接入建议与未完成部分
+
+可以在下游试接明确覆盖的节点提取、转换和出站生成，接入方应固定目标版本并在保存前检查 diagnostics 和 roundtrip。原 API 保留，联合类型收紧，见[迁移说明](migration.md)。不建议将输出直接替换未经审核的生产完整配置。
+
+1. 能力库仍为有限规则和样本。未覆盖全部默认值、未知字段同格式安全回写、所有客户端组合或协议方言。复合字段的路径可能只能追到共享父项，未获证据的字段保留 unknown。字段审计依赖同一库的解码器，仍需独立导入测试。
+2. 未实现 OpenVPN 输出、Naive、MASQUE、Stash、Egern、Surfboard、Shadowrocket 独立适配器，尚无通用 DNS 迁移、外部 provider 合并或复杂规则跨核心等价转换。未验证 Android 原生 QuickJS、iOS JavaScriptCore、Tauri。
+3. 资源限制是结构预算和输出上限，不能替代宿主整体内存限制。拒绝危险指令、循环与访问器，不加载用户配置中的资源。IR、输出及原始数据仍含凭证，禁止写入公共日志。未做独立安全审计。

@@ -1,4 +1,7 @@
+import { mapOrigins } from "./audit.js";
+import { errorCode, optionsOK } from "./boundary.js";
 import { isIni } from "./formats/ini.js";
+import { openvpn } from "./formats/openvpn.js";
 import { readWG } from "./formats/wireguard.js";
 import {
   type Base,
@@ -40,13 +43,7 @@ function code(e: unknown) {
 }
 
 function endpoint(raw: string, base: Base, wg: boolean): NodeIR {
-  if (!wg)
-    return {
-      ...base,
-      kind: "endpoint",
-      protocol: "openvpn",
-      remotes: raw.split("\n").filter((l) => /^\s*remote\s/.test(l)),
-    };
+  if (!wg) return openvpn(raw, base);
   return readWG(raw, base);
 }
 function block(
@@ -94,8 +91,8 @@ function block(
         if (format === "openvpn")
           d.diagnostics.push(issue("PROTOCOL_UNSUPPORTED", base));
         if (
-          format === "openvpn" &&
-          /^(?:up|down|plugin|ca|cert|key|auth-user-pass)\s/m.test(str(row))
+          n.protocol === "openvpn" &&
+          n.directives?.some((v) => ["resource", "active"].includes(v.category))
         )
           d.diagnostics.push(issue("RESOURCE_REQUIRED", base));
       } else if (
@@ -103,6 +100,19 @@ function block(
         ["selector", "urltest"].includes(String(obj(row).type))
       ) {
         const { type, tag, outbounds, ...options } = obj(row);
+        if (
+          typeof tag !== "string" ||
+          !Array.isArray(outbounds) ||
+          outbounds.some((v) => typeof v !== "string")
+        ) {
+          p.extensions.invalidGroup = row;
+          d.diagnostics.push({
+            ...issue("PROFILE_LOSS"),
+            stage: "profile",
+            sourceId,
+          });
+          continue;
+        }
         p.groups.push({
           id: p.id + "g" + p.groups.length,
           name: str(tag),
@@ -126,7 +136,7 @@ function block(
       if (code(e) === "DECODE_LIMIT_EXCEEDED") throw e;
       const n: NodeIR = {
         ...base,
-        origins: [],
+        origins: base.origins,
         extensions: {},
         kind: "opaque",
         protocol: "opaque",
@@ -148,7 +158,7 @@ function block(
     try {
       extract(p, root, nodes);
     } catch (e) {
-      d.diagnostics.push({ ...issue(code(e)), sourceId });
+      d.diagnostics.push({ ...issue(code(e)), sourceId, stage: "profile" });
     }
     resolve(p, nodes, d);
     d.profiles.push(p);
@@ -166,6 +176,14 @@ export function parseBatch(
     diagnostics: [],
     duplicateNodes: 0,
   };
+  try {
+    optionsOK(options);
+    list(inputs);
+    if (!inputs.length) return { ...d, diagnostics: [issue("FORMAT_UNKNOWN")] };
+  } catch (e) {
+    d.diagnostics.push(issue(errorCode(e)));
+    return d;
+  }
   const limits = { ...defaults, ...options.limits },
     b: Budget = { limits, decoded: 0, blocks: 0, aliases: 0 };
   if (
@@ -198,6 +216,29 @@ export function parseBatch(
       if (code(e) === "DECODE_LIMIT_EXCEEDED") break;
     }
   }
+  for (const n of d.nodes) {
+    mapOrigins(n);
+    const format = d.sources[Number(n.sourceId.slice(1))]?.formats[0];
+    if (Object.keys(n.extensions).length)
+      n.extensionOrigins = Object.entries(n.extensions).map(([path, raw]) => ({
+        sourceId: n.sourceId,
+        format: n.origins[0]?.format ?? format,
+        path,
+        raw,
+        rawType: Array.isArray(raw) ? "array" : typeof raw,
+        field: "extensions." + path,
+        protocol: n.protocol,
+        rule: "unmapped",
+        ...options.source,
+      }));
+  }
+  for (const n of d.nodes)
+    for (const origin of n.origins)
+      Object.assign(origin, {
+        ...options.source,
+        protocol: n.protocol,
+        rawType: Array.isArray(origin.raw) ? "array" : typeof origin.raw,
+      });
   merge(d, options.deduplicate ?? false);
   return d;
 }

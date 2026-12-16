@@ -32,6 +32,8 @@ const samples = [
 function semantics(n) {
   const {
     raw: _raw,
+    provenance: _provenance,
+    semanticId: _semanticId,
     origins: _origins,
     sourceId: _source,
     id: _id,
@@ -131,8 +133,8 @@ test("scope and dependencies", () => {
       "['MATCH,G']",
     );
   const d = x.parseBatch([s, s], { deduplicate: true });
-  assert.equal(d.duplicateNodes, 1);
-  assert.equal(x.emitOutbounds(d, "sing-box").outbounds[2].detour, "A");
+  assert.equal(d.duplicateNodes, 2);
+  assert.equal(x.emitOutbounds(d, "sing-box").outbounds[1].detour, "A");
   assert.equal(x.convert(s, "uri").statistics.emittedNodes, 1);
   assert.ok(x.convert(s, { format: "mihomo", scope: "profile" }).output);
   assert.equal(

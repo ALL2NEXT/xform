@@ -45,6 +45,7 @@ export function readXray(raw: Obj, base: Base): ProxyNodeIR {
     proto = {
       protocol: p,
       username: auth?.text("user"),
+      version: p === "socks" ? "5" : undefined,
       password: auth?.text("pass"),
     };
     auth?.finish();
@@ -58,7 +59,7 @@ export function readXray(raw: Obj, base: Base): ProxyNodeIR {
     throw Error("SECURITY_SEMANTIC_LOSS");
   const s = stream.child(sec + "Settings"),
     alpn = s.take("alpn");
-  const security: Security = {
+  const security = {
     kind: sec as Security["kind"],
     sni: s.text("serverName"),
     insecure: s.flag("allowInsecure"),
@@ -67,7 +68,7 @@ export function readXray(raw: Obj, base: Base): ProxyNodeIR {
     shortId: s.text("shortId"),
     spiderX: s.text("spiderX"),
     alpn: alpn === undefined ? undefined : list(alpn).map(str),
-  };
+  } as Security;
   if (
     !["tcp", "raw", "ws", "grpc", "xhttp", "splithttp", "httpupgrade"].includes(
       net,
@@ -75,7 +76,7 @@ export function readXray(raw: Obj, base: Base): ProxyNodeIR {
   )
     throw Error("TRANSPORT_UNSUPPORTED");
   const w = stream.child(net + "Settings");
-  const transport: Transport = {
+  const transport = {
     kind:
       net === "raw"
         ? "tcp"
@@ -86,9 +87,10 @@ export function readXray(raw: Obj, base: Base): ProxyNodeIR {
     host: w.text("host"),
     headers: headers(w.take("headers")),
     serviceName: w.text("serviceName"),
-    mode: w.text("mode"),
+    authority: w.text("authority"),
+    mode: net === "grpc" ? grpcMode(w.flag("multiMode")) : w.text("mode"),
     extra: w.take("extra") as Obj | undefined,
-  };
+  } as Transport;
   const sock = stream.child("sockopt"),
     dep = sock.text("dialerProxy");
   if (dep !== undefined) base.dependencies = [dep];
@@ -136,7 +138,12 @@ export function writeXray(n: ProxyNodeIR): Obj {
       headers: t.headers,
       host: t.host,
       serviceName: t.serviceName,
-      mode: t.mode,
+      authority: t.authority,
+      mode: t.kind === "grpc" ? undefined : t.mode,
+      multiMode:
+        t.kind === "grpc" && t.mode !== undefined
+          ? t.mode === "multi"
+          : undefined,
       extra: t.extra,
     };
   return {
@@ -145,4 +152,8 @@ export function writeXray(n: ProxyNodeIR): Obj {
     settings: { [p === "vmess" || p === "vless" ? "vnext" : "servers"]: [b] },
     streamSettings: stream,
   };
+}
+
+function grpcMode(multi?: boolean) {
+  return multi === undefined ? undefined : multi ? "multi" : "gun";
 }

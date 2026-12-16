@@ -14,6 +14,12 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build
+      - run: npx --no-install tsc --strict --noEmit --target es2020 --module nodenext packages/core/dist/index.d.ts
       - run: npm test
         env:
           XFORM_BROWSER: /usr/bin/google-chrome
+
+      - uses: oven-sh/setup-bun@v2
+      - run: bun -e "import {convert} from './packages/core/dist/index.js';if(!convert('trojan://demo@example.org:443','mihomo').output)throw Error()"
+      - run: npx --no-install esbuild tests/worker-entry.js --bundle --format=esm --outfile=.check/demo.js
+      - run: npx -y workerd@1.20261214.1 test tests/worker.capnp

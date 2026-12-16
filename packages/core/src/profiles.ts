@@ -1,4 +1,5 @@
 import { isIni } from "./formats/ini.js";
+import { readRule } from "./ir/rules.js";
 import {
   type DocumentIR,
   type GroupIR,
@@ -10,6 +11,7 @@ import {
   type ProfileIR,
   str,
 } from "./ir.js";
+import { semanticKeys } from "./semantic.js";
 export function extract(p: ProfileIR, o: Obj, nodes: NodeIR[]) {
   const m = p.format === "mihomo";
   const root = { ...o };
@@ -62,6 +64,14 @@ export function extract(p: ProfileIR, o: Obj, nodes: NodeIR[]) {
         if (!args.length) throw Error("PROFILE_LOSS");
         p.rules.push({
           match: fields[key],
+          sourceFormat: p.format,
+          raw,
+          predicate: {
+            op: "match",
+            field: fields[key],
+            values: args,
+            noResolve: false,
+          },
           action: str(outbound),
           args,
           flags: [],
@@ -91,26 +101,7 @@ export function extract(p: ProfileIR, o: Obj, nodes: NodeIR[]) {
   }
   if (m && root.rules) {
     for (const line of list(root.rules)) {
-      const [match, ...args] = str(line).split(",");
-      if (
-        ![
-          "DOMAIN",
-          "DOMAIN-SUFFIX",
-          "DOMAIN-KEYWORD",
-          "IP-CIDR",
-          "IP-CIDR6",
-          "GEOIP",
-          "RULE-SET",
-          "MATCH",
-        ].includes(match)
-      )
-        throw Error("PROFILE_LOSS");
-      const flags =
-        args[args.length - 1] === "no-resolve" ? [str(args.pop())] : [];
-      const action = str(args.pop());
-      if (args.length !== (match === "MATCH" ? 0 : 1))
-        throw Error("PROFILE_LOSS");
-      p.rules.push({ match, args, action, flags });
+      p.rules.push(readRule(str(line)));
     }
     delete root.rules;
   }
@@ -127,6 +118,7 @@ export function resolve(p: ProfileIR, nodes: NodeIR[], d: DocumentIR) {
       return "@" + name;
     d.diagnostics.push({
       ...issue("REFERENCE_DANGLING"),
+      stage: "profile",
       sourceId: p.sourceId,
     });
     return "?";
@@ -136,50 +128,33 @@ export function resolve(p: ProfileIR, nodes: NodeIR[], d: DocumentIR) {
   if (p.defaultRoute !== undefined) p.defaultRoute = ref(p.defaultRoute);
   for (const r of p.rules) r.action = ref(r.action);
 }
-function stable(x: unknown): string {
-  if (Array.isArray(x)) return "[" + x.map(stable).join(",") + "]";
-  if (x && typeof x === "object")
-    return (
-      "{" +
-      Object.keys(x)
-        .sort()
-        .filter((k) => obj(x)[k] !== undefined)
-        .map((k) => JSON.stringify(k) + ":" + stable(obj(x)[k]))
-        .join(",") +
-      "}"
-    );
-  return JSON.stringify(x);
-}
 export function merge(d: DocumentIR, dedupe: boolean) {
   const ids = new Map<string, string>(),
-    keys = new Map<string, string>(),
+    keys = new Map<string, NodeIR>(),
     names = new Set<string>(),
     counts = new Map<string, number>();
-  if (dedupe)
-    d.nodes = d.nodes.filter((n) => {
-      if (n.kind !== "proxy") return true;
-      const {
-        id,
-        name: _name,
-        raw: _raw,
-        sourceId: _source,
-        origins: _origins,
-        ...value
-      } = n;
-      const key = stable(
-          value.protocol === "vless"
-            ? { ...value, encryption: value.encryption ?? "none" }
-            : value,
-        ),
-        prior = keys.get(key);
-      if (prior) {
-        ids.set(id, prior);
-        d.duplicateNodes++;
-        return false;
-      }
-      keys.set(key, id);
-      return true;
-    });
+  const semantics = semanticKeys(d.nodes);
+  d.nodes = d.nodes.filter((n) => {
+    const key = semantics.get(n.id);
+    if (key) n.semanticId = key;
+    const provenance = {
+      sourceId: n.sourceId,
+      name: n.name,
+      nodeId: n.id,
+      origins: n.origins,
+    };
+    n.provenance = [provenance];
+    if (!key || !dedupe) return true;
+    const prior = keys.get(key);
+    if (prior) {
+      ids.set(n.id, prior.id);
+      prior.provenance?.push(provenance);
+      d.duplicateNodes++;
+      return false;
+    }
+    keys.set(key, n);
+    return true;
+  });
   const ref = (id: string) => ids.get(id) ?? id;
   for (const n of [...d.nodes, ...d.profiles.flatMap((p) => p.groups)]) {
     const base = n.name;

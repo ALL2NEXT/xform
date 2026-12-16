@@ -10,16 +10,20 @@ import {
   type ProxyNodeIR,
   str,
 } from "./ir.js";
+export interface FormatCapability {
+  protocols: string[];
+  transports: string[];
+  dependencies: boolean;
+}
 export interface FormatAdapter {
   id: FormatId;
   detect: (v: unknown) => boolean;
   decode: (v: unknown, b: Base) => ProxyNodeIR;
-  encode: (n: ProxyNodeIR) => Obj | string;
-  capabilities: {
-    protocols: string[];
-    transports: string[];
-    dependencies: boolean;
-  };
+  encode: (
+    n: ProxyNodeIR,
+    target?: import("./ir.js").TargetSpec,
+  ) => Obj | string;
+  capabilities: FormatCapability;
 }
 const common = ["ss", "vmess", "vless", "trojan", "http", "socks"],
   all = [...common, "hysteria2", "anytls", "tuic"];
@@ -60,7 +64,7 @@ function ini(id: Ini): FormatAdapter {
     decode: (v, b) => readIni(str(v), b, id),
     encode: (n) => writeIni(n, id),
     capabilities: {
-      protocols: ["http", "ss"],
+      protocols: ["http", "ss", "trojan"],
       transports: ["tcp"],
       dependencies: false,
     },

@@ -76,7 +76,7 @@ export function seconds(r: Reader, k: string) {
   if (r.format === "mihomo") return int(x);
   const m = /^(\d+)(s|m|h)$/.exec(str(x));
   if (!m) throw Error("INVALID_FIELD");
-  return int(m[1]) * ({ s: 1, m: 60, h: 3600 }[m[2]] ?? 1);
+  return int(int(m[1]) * ({ s: 1, m: 60, h: 3600 }[m[2]] ?? 1));
 }
 export function headers(x: unknown) {
   if (x === undefined) return;

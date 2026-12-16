@@ -20,9 +20,19 @@ export function guard(
 ) {
   b.decoded += typeof data === "string" ? data.length : 1;
   limit(depth > b.limits.depth || b.decoded > b.limits.decoded);
-  if (typeof data === "number" && !Number.isFinite(data))
+  if (
+    typeof data === "number" &&
+    (!Number.isFinite(data) ||
+      (Number.isInteger(data) && !Number.isSafeInteger(data)))
+  )
     throw Error("INVALID_FIELD");
   if (!data || typeof data !== "object") return;
+  if (
+    Object.getPrototypeOf(data) !== null &&
+    Object.getPrototypeOf(data) !== Object.prototype &&
+    !Array.isArray(data)
+  )
+    throw Error("INVALID_FIELD");
   if (seen.has(data)) limit(++b.aliases > b.limits.aliases);
   seen.add(data);
   for (const k of Object.keys(data)) {
@@ -116,9 +126,10 @@ export function* scan(
       yield block.format === "uri" ? { ...block, format: "base64" } : block;
     return;
   }
-  let found = false;
+  let found = false,
+    ignored = false;
   while (s) {
-    if (s.startsWith("#")) {
+    if (s.startsWith("#") || s.startsWith(";") || s.startsWith("//")) {
       const next = s.indexOf("\n");
       if (next < 0) break;
       s = s.slice(next + 1).trimStart();
@@ -158,6 +169,20 @@ export function* scan(
     if (forced && forced !== "uri") throw Error("FORMAT_AMBIGUOUS");
     const i = s.indexOf("\n"),
       line = i < 0 ? s : s.slice(0, i);
+    if (!forced && /^[\w+/-]{16,}={0,2}$/.test(line)) {
+      try {
+        const decoded = decodeBase64(line);
+        if (/^(?:[\w+.-]+:\/\/|\{|proxies:)/.test(decoded)) {
+          yield* scan(line, b, "base64", depth);
+          s = i < 0 ? "" : s.slice(i + 1).trimStart();
+          found = true;
+          continue;
+        }
+      } catch (e) {
+        if (e instanceof Error && e.message === "DECODE_LIMIT_EXCEEDED")
+          throw e;
+      }
+    }
     let matched = false;
     for (const m of line.matchAll(uri)) {
       limit(++b.blocks > b.limits.blocks);
@@ -170,7 +195,9 @@ export function* scan(
       yield { format: "uri", raw: line };
       found = true;
     }
+    if (!matched && !/^[\w+.-]+:\/\//.test(line)) ignored = true;
     s = i < 0 ? "" : s.slice(i + 1).trimStart();
   }
+  if (ignored && found) throw Error("FORMAT_AMBIGUOUS");
   if (!found) throw Error("FORMAT_UNKNOWN");
 }

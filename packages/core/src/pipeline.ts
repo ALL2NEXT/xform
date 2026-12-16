@@ -1,7 +1,18 @@
+import { auditRow, leaves } from "./audit.js";
+import {
+  documentOK,
+  errorCode,
+  inspect,
+  optionsOK,
+  targetOK,
+} from "./boundary.js";
+import { coreCapabilities } from "./capabilities/rules.js";
 import { check, targetSpec, validate } from "./capabilities.js";
 import { encodeBase64 } from "./codecs.js";
+import { checkFinal } from "./finalize.js";
 import { isIni } from "./formats/ini.js";
 import { writeWG } from "./formats/wireguard.js";
+import { external, logical, renderPredicate } from "./ir/rules.js";
 import {
   type ConversionResult,
   clean,
@@ -29,7 +40,7 @@ function hasPolicy(p: ProfileIR) {
     Object.keys(p.extensions).length
   );
 }
-export function encode(
+function project(
   d: DocumentIR,
   to: Target,
   options: Options = {},
@@ -40,8 +51,13 @@ export function encode(
     full = target.scope === "profile",
     m = f === "mihomo",
     link = f === "uri" || f === "base64";
-  const diagnostics: Diagnostic[] = [...d.diagnostics, ...validate(d)].map(
-    (x) => ({ ...x, target }),
+  const diagnostics: Diagnostic[] = [
+    ...d.diagnostics.map((x) => ({ ...x, message: issue(x.code).message })),
+    ...validate(full ? d : { ...d, profiles: [] }),
+  ].map((x) =>
+    !full && x.stage === "profile"
+      ? { ...x, target, severity: "info", status: "excluded-by-scope" }
+      : { ...x, target },
   );
   const loss = (code: string, path: string, excluded = false) =>
     diagnostics.push({
@@ -80,6 +96,20 @@ export function encode(
   const rows = new Map<string, Obj | string>();
   for (const n of d.nodes)
     if (n.kind === "proxy") diagnostics.push(...check(n, target));
+    else if (
+      n.protocol !== "wireguard" &&
+      !diagnostics.some((e) => e.nodeId === n.id && e.severity === "error")
+    )
+      diagnostics.push({
+        ...issue(
+          "PROTOCOL_UNSUPPORTED",
+          n,
+          "protocol",
+          "unsupported",
+          "encode",
+        ),
+        target,
+      });
   const bad = new Set(
     diagnostics.filter((x) => x.severity === "error").map((x) => x.nodeId),
   );
@@ -94,11 +124,34 @@ export function encode(
   const allowed = new Set(
     d.nodes.filter((n) => valid.has(n.id) && !bad.has(n.id)).map((n) => n.id),
   );
-  const endpoints: Obj[] = [];
+  const endpoints: Obj[] = [],
+    endpointIds = new Set<string>();
+  const reports: ConversionResult["fields"] = [];
+  function audited(n: DocumentIR["nodes"][number], row: Obj | string) {
+    const result = auditRow(n, row, f, names);
+    reports.push(...result.reports);
+    for (const e of result.errors) diagnostics.push({ ...e, target });
+    return !result.errors.length;
+  }
   for (const n of d.nodes)
     if (n.protocol === "wireguard") {
       try {
         const { legacy, row } = writeWG(n, target);
+        if (
+          f === "sing-box" &&
+          target.core &&
+          !coreCapabilities["sing-box"].includes(target.core.version)
+        )
+          diagnostics.push({
+            ...issue(
+              "CORE_CAPABILITY_UNKNOWN",
+              n,
+              "core",
+              "unknown",
+              "analyze",
+            ),
+            target,
+          });
         if (target.client)
           diagnostics.push({
             ...issue(
@@ -110,8 +163,12 @@ export function encode(
             ),
             target,
           });
-        if (legacy) rows.set(n.id, row);
-        else endpoints.push(row);
+        if (!audited(n, row)) continue;
+        if (legacy || typeof row === "string") rows.set(n.id, row);
+        else {
+          endpoints.push(row);
+          endpointIds.add(n.id);
+        }
         valid.add(n.id);
         allowed.add(n.id);
       } catch (e) {
@@ -162,15 +219,20 @@ export function encode(
       continue;
     }
     try {
-      const row = adapter.encode(n);
+      const row = adapter.encode(n, target);
       if (typeof row !== "string" && n.dependencies.length) {
         const name = names.get(n.dependencies[0]);
         if (f === "xray")
           obj(row.streamSettings).sockopt = { dialerProxy: name };
         else row[m ? "dialer-proxy" : "detour"] = name;
       }
+      if (!audited(n, row)) {
+        allowed.delete(n.id);
+        continue;
+      }
       rows.set(n.id, row);
     } catch (e) {
+      allowed.delete(n.id);
       diagnostics.push({
         ...issue(
           e instanceof Error && e.message === "FIELD_UNREPRESENTABLE"
@@ -185,16 +247,43 @@ export function encode(
       });
     }
   }
+  memo.clear();
+  for (const n of d.nodes)
+    if (rows.has(n.id) && !ready(n.id)) {
+      rows.delete(n.id);
+      diagnostics.push({
+        ...issue(
+          "REFERENCE_DANGLING",
+          n,
+          "dependencies",
+          "unsupported",
+          "encode",
+        ),
+        target,
+      });
+    }
+  if (profile)
+    for (const g of profile.groups)
+      if (!g.members.some((id) => ready(id)))
+        loss("GROUP_EMPTY", "groups.members");
   const values = [...rows.values()],
     config: Obj = {};
   if (profile) {
     const p = profile;
     if (
       Object.keys(p.extensions).length ||
-      p.dns !== undefined ||
-      p.inbounds !== undefined
+      ((p.format !== f ||
+        !target.core ||
+        target.core.name !== f ||
+        !coreCapabilities[f]?.includes(target.core.version) ||
+        options.source?.version !== target.core.version) &&
+        (p.dns !== undefined || p.inbounds !== undefined))
     )
       loss("PROFILE_LOSS", "profiles.extensions");
+    else {
+      if (p.dns !== undefined) config.dns = p.dns;
+      if (p.inbounds !== undefined) config.inbounds = p.inbounds;
+    }
     if (p.groups.length) {
       if (
         f === "xray" ||
@@ -237,25 +326,34 @@ export function encode(
           flags: [],
           action: p.defaultRoute,
         });
-      if (rules.some((r) => !ready(r.action) || r.match === "RULE-SET"))
+      if (
+        rules.some(
+          (r) =>
+            !ready(r.action) || r.match === "RULE-SET" || external(r.predicate),
+        )
+      )
         loss("PROFILE_LOSS", "rules");
       else if (m) {
         if (
           rules.some((r) =>
-            [...r.args, names.get(r.action)].some((v) => v?.includes(",")),
+            [...(logical(r.predicate) ? [] : r.args), names.get(r.action)].some(
+              (v) => v?.includes(","),
+            ),
           )
         )
           loss("PROFILE_LOSS", "rules");
         else
           config.rules = rules.flatMap((r) =>
-            (r.args.length ? r.args : [undefined]).map((arg) =>
-              [
-                r.match,
-                ...(arg === undefined ? [] : [arg]),
-                names.get(r.action),
-                ...r.flags,
-              ].join(","),
-            ),
+            r.predicate && logical(r.predicate)
+              ? [renderPredicate(r.predicate) + "," + names.get(r.action)]
+              : (r.args.length ? r.args : [undefined]).map((arg) =>
+                  [
+                    r.match,
+                    ...(arg === undefined ? [] : [arg]),
+                    names.get(r.action),
+                    ...r.flags,
+                  ].join(","),
+                ),
           );
       } else if (f === "sing-box") {
         const last = rules[rules.length - 1],
@@ -287,6 +385,7 @@ export function encode(
       !full ||
       link ||
       h.format !== f ||
+      (h.version !== undefined && target.core?.name !== f) ||
       (h.version && h.version !== target.core?.version) ||
       Object.keys(h.config).some(
         (k) =>
@@ -305,14 +404,31 @@ export function encode(
       Object.assign(config, h.config);
       for (const key of Object.keys(h.config))
         diagnostics.push({
-          ...issue("PRESET_ADDED", undefined, key, "preserved", "hydrate"),
+          ...issue(
+            "PRESET_ADDED",
+            undefined,
+            key,
+            "generated-by-preset",
+            "hydrate",
+          ),
           severity: "info",
           target,
         });
     }
   }
+  if (f === "wireguard" && options.hydrate)
+    loss("FIELD_UNREPRESENTABLE", "hydrate");
+  if (f === "wireguard" && rows.size > 1)
+    loss("FIELD_UNREPRESENTABLE", "interfaces");
+  if (full && !link && !isIni(f) && f !== "wireguard")
+    try {
+      checkFinal(f, config, values, endpoints, target.core?.version);
+    } catch (e) {
+      loss(errorCode(e), "final");
+    }
   const partial = diagnostics.some((x) => x.severity !== "info");
   const refused =
+    (f === "wireguard" && rows.size !== 1) ||
     (!rows.size && !endpoints.length) ||
     (partial &&
       (options.mode === "strict" ||
@@ -320,7 +436,8 @@ export function encode(
     (options.hydrate && !full);
   let output: string | null = null;
   if (!refused) {
-    if (isIni(f))
+    if (f === "wireguard") output = String(values[0]);
+    else if (isIni(f))
       output =
         (f === "quantumult-x" ? "[server_local]" : "[Proxy]") +
         "\n" +
@@ -331,24 +448,30 @@ export function encode(
     } else {
       if (endpoints.length) config.endpoints = endpoints;
       config[m ? "proxies" : "outbounds"] = values;
+      inspect(config, options.limits?.output ?? 8_000_000, 270);
       output = m ? yaml(clean(config)) : JSON.stringify(config, null, 2);
     }
+  }
+  if (output && output.length > (options.limits?.output ?? 8_000_000)) {
+    output = null;
+    loss("DECODE_LIMIT_EXCEEDED", "output");
   }
   const emittedNodes = output === null ? 0 : rows.size + endpoints.length;
   return {
     fields: [
-      ...d.nodes.flatMap((n) =>
-        n.origins.map((o) => ({
-          nodeId: n.id,
-          sourceId: n.sourceId,
-          fieldPath: o.field,
-          rule: o.rule,
-          status:
-            output && rows.has(n.id)
-              ? ("normalized" as const)
-              : ("unsupported" as const),
-        })),
+      ...reports.map((r) =>
+        output && r.nodeId && (rows.has(r.nodeId) || endpointIds.has(r.nodeId))
+          ? r
+          : { ...r, status: "unsupported" as const },
       ),
+      ...(output && options.hydrate
+        ? [...leaves(options.hydrate.config).keys()].map((fieldPath) => ({
+            fieldPath,
+            outputPath: fieldPath,
+            status: "generated-by-preset" as const,
+            addedBy: "preset" as const,
+          }))
+        : []),
       ...diagnostics.map((x) => ({
         sourceId: x.sourceId,
         nodeId: x.nodeId,
@@ -371,6 +494,36 @@ export function encode(
     },
   };
 }
+export function encode(
+  d: DocumentIR,
+  to: Target,
+  options: Options = {},
+): ConversionResult {
+  try {
+    optionsOK(options);
+    targetOK(to);
+    documentOK(d, options);
+    return project(d, to, options);
+  } catch (e) {
+    return {
+      status: "failed",
+      output: null,
+      nodes: [],
+      extractedProfiles: [],
+      fields: [],
+      diagnostics: [
+        issue(errorCode(e), undefined, "input", "unsupported", "validate"),
+      ],
+      statistics: {
+        inputNodes: 0,
+        validNodes: 0,
+        duplicateNodes: 0,
+        skippedNodes: 0,
+        emittedNodes: 0,
+      },
+    };
+  }
+}
 export const convert = (input: string, target: Target, o?: Options) =>
   encode(parse(input, o), target, o);
 export const convertBatch = (
@@ -385,6 +538,15 @@ export function emitOutbounds(
   to: Target,
   o?: Options,
 ): { outbounds: Obj[]; endpoints: Obj[]; diagnostics: Diagnostic[] } {
+  try {
+    targetOK(to);
+  } catch {
+    return {
+      outbounds: [],
+      endpoints: [],
+      diagnostics: [issue("INVALID_FIELD")],
+    };
+  }
   const target = { ...targetSpec(to), scope: "outbounds" as const };
   if (target.format !== "sing-box" && target.format !== "xray")
     return {
@@ -398,5 +560,26 @@ export function emitOutbounds(
     outbounds: fragments.outbounds ?? [],
     endpoints: fragments.endpoints ?? [],
     diagnostics,
+  };
+}
+
+export function emitFragments(
+  d: DocumentIR,
+  target: Target,
+  options?: Options,
+) {
+  const result = encode(d, target, options);
+  const spec = result.output ? targetSpec(target) : undefined;
+  const json =
+    result.output && (spec?.format === "sing-box" || spec?.format === "xray")
+      ? JSON.parse(result.output)
+      : {};
+  return {
+    outbounds: (json.outbounds ?? []) as Obj[],
+    endpoints: (json.endpoints ?? []) as Obj[],
+    output: result.output,
+    status: result.status,
+    fields: result.fields,
+    diagnostics: result.diagnostics,
   };
 }

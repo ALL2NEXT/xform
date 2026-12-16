@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { convert, encodeBase64 } from "../packages/core/dist/index.js";
 import { local, mihomoRules } from "../packages/presets/index.js";
+import { binaries } from "./binaries.js";
 
 const id = "11111111-2222-4333-8444-555555555555";
 
@@ -42,15 +43,7 @@ const links = {
   socks: "socks5://u:p@example.org:1080#K",
 };
 mkdirSync(".check/work", { recursive: true });
-for (const [name, version, bin] of [
-  ["xray", "25.6.8", "x/xray.exe"],
-  ["mihomo", "1.19.10", "m/mihomo-windows-amd64-compatible.exe"],
-  ...["1.10.0", "1.11.0", "1.12.0"].map((v) => [
-    "sing-box",
-    v,
-    v + "/sing-box-" + v + "-windows-amd64/sing-box.exe",
-  ]),
-]) {
+for (const [name, version, bin] of binaries()) {
   const file = resolve(
     ".check/work/" + name + (name === "mihomo" ? ".yaml" : ".json"),
   );
@@ -62,8 +55,30 @@ for (const [name, version, bin] of [
         : ["check", "-c", file];
   const target = { format: name, scope: "profile", core: { name, version } };
   const passed = [];
+  const versionInfo = spawnSync(bin, [name === "mihomo" ? "-v" : "version"], {
+    encoding: "utf8",
+  });
+  if (versionInfo.status !== 0 || !versionInfo.stdout.includes(version))
+    throw Error("Version mismatch " + name + version);
   for (const [key, input] of Object.entries({
     ...links,
+    ...(name === "xray"
+      ? {
+          grpc:
+            "vless://" +
+            id +
+            "@example.org:443?type=grpc&mode=multi&authority=example.org&serviceName=demo",
+        }
+      : {}),
+    ...(version === "25.9.5"
+      ? {
+          encryption:
+            "vless://" +
+            id +
+            "@example.org:443?encryption=mlkem768x25519plus.native.1rtt." +
+            encodeBase64("a".repeat(32), true),
+        }
+      : {}),
     ...(name !== "xray"
       ? {
           plugin: links.ss.replace(
@@ -86,7 +101,15 @@ for (const [name, version, bin] of [
       : name === "mihomo"
         ? { ssr, hysteria }
         : {}),
-    ...(name === "mihomo" ? { rules: links.vless } : {}),
+    ...(name === "mihomo"
+      ? {
+          rules: links.vless,
+          logical: profile.replace(
+            "DOMAIN,example.org,Pick",
+            "AND,((DOMAIN,example.org),(NETWORK,TCP)),Pick",
+          ),
+        }
+      : {}),
   })) {
     if (
       (name === "xray" && ["anytls", "hy2", "tuic"].includes(key)) ||
@@ -97,7 +120,7 @@ for (const [name, version, bin] of [
     const r = convert(input, target, { hydrate });
     if (!r.output) throw Error(JSON.stringify(r.diagnostics));
     writeFileSync(file, r.output);
-    const result = spawnSync(resolve(".check", bin), args, {
+    const result = spawnSync(bin, args, {
       encoding: "utf8",
       timeout: 10000,
       windowsHide: true,

@@ -15,6 +15,7 @@
 | VERSION_UNSUPPORTED | 指定版本未开放该投影 |
 | CORE_CAPABILITY_UNKNOWN / CLIENT_CAPABILITY_UNKNOWN | 尚无足够验证依据 |
 | RESOURCE_REQUIRED | 存在外部资源或脚本引用，核心不会执行 |
+| ROUNDTRIP_MISMATCH | 真实文本重新解析后语义不同，查看 differences |
 | PRESET_ADDED | 记录每个注入的顶层键 |
 
-诊断使用固定消息，stage 表示阶段，fieldPath 表示字段；来源、节点和目标在适用时提供。fields 记录映射和失败状态，normalized 表示读取后参与标准化，不保证原始字面量一致。缺少独立路径的复合字段只追踪父项。unknown 与 lossy 为警告，strict 拒绝输出。主动范围排除是信息。详细原值仅在 IR 中查阅。请把目标名称和配置键视为元数据，不要在其中填入凭证。
+诊断使用固定消息，stage 表示阶段，fieldPath 表示字段；来源、节点和目标在适用时提供。fields 记录映射和失败状态，每条记录可含 sourcePath、outputPath、mapping 和 rule。preserved 表示回读值及可追踪表示一致，normalized 表示确认了语义和目标位置，未证明的隐式值为 unknown。generated-by-preset 标识显式补全，关联丢失或被拒绝的节点不报告字段成功。缺少独立路径的复合字段只追踪父项。unknown 与 lossy 为警告，strict 拒绝输出。主动范围排除是信息。详细原值仅在 IR 中查阅。请把目标名称和配置键视为元数据，不要在其中填入凭证。

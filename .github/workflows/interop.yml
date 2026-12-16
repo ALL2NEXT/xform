@@ -1,0 +1,24 @@
+name: interoperability
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 3 * * 1'
+permissions:
+  contents: read
+jobs:
+  configs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npx -y pnpm@10.20.0 install --frozen-lockfile
+      - run: npm run build
+      - run: node --test tests/clients.test.js tests/stage2.test.js
+      - run: node scripts/client-evidence.js
+      - run: npm run verify

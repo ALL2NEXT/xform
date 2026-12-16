@@ -1,3 +1,6 @@
+import type { SecurityIR, TransportIR } from "./ir/layers.js";
+
+export * from "./ir/layers.js";
 export type Obj = Record<string, unknown>;
 export type FormatId =
   | "uri"
@@ -18,6 +21,7 @@ export interface TargetSpec {
 }
 export type Target = TargetSpec | FormatId;
 export interface Options {
+  source?: { version?: string; dialect?: string };
   format?: FormatId;
   mode?: "strict" | "best-effort";
   deduplicate?: boolean;
@@ -27,6 +31,7 @@ export interface Options {
 }
 export const defaults = {
   input: 2_000_000,
+  output: 8_000_000,
   decoded: 4_000_000,
   depth: 48,
   unwrap: 3,
@@ -35,6 +40,7 @@ export const defaults = {
   aliases: 100,
 };
 export type FieldStatus =
+  | "generated-by-preset"
   | "preserved"
   | "normalized"
   | "default-equivalent"
@@ -56,6 +62,11 @@ export interface Diagnostic {
   status: FieldStatus;
 }
 export interface Origin {
+  rawType?: string;
+  version?: string;
+  dialect?: string;
+  protocol?: string;
+  alias?: boolean;
   sourceId: string;
   format: FormatId;
   path: string;
@@ -65,6 +76,14 @@ export interface Origin {
   addedBy?: "host" | "preset";
 }
 export interface Base {
+  extensionOrigins?: Origin[];
+  semanticId?: string;
+  provenance?: {
+    sourceId: string;
+    name: string;
+    nodeId: string;
+    origins: Origin[];
+  }[];
   id: string;
   sourceId: string;
   name: string;
@@ -73,38 +92,8 @@ export interface Base {
   origins: Origin[];
   dependencies: string[];
 }
-export interface Security {
-  kind: "none" | "tls" | "reality";
-  sni?: string;
-  insecure?: boolean;
-  alpn?: string[];
-  fingerprint?: string;
-  publicKey?: string;
-  shortId?: string;
-  spiderX?: string;
-  pin?: string;
-  ech?: { enabled?: boolean; config?: string[] };
-  certificates?: string[];
-}
-export interface Transport {
-  kind:
-    | "tcp"
-    | "ws"
-    | "grpc"
-    | "http"
-    | "httpupgrade"
-    | "xhttp"
-    | "kcp"
-    | "quic";
-  path?: string;
-  headers?: Record<string, string | string[]>;
-  serviceName?: string;
-  mode?: string;
-  extra?: Obj;
-  earlyData?: number;
-  earlyHeader?: string;
-  host?: string;
-}
+export type Security = SecurityIR;
+export type Transport = TransportIR;
 export type Protocol =
   | {
       protocol: "ssr";
@@ -185,7 +174,15 @@ export interface WireGuard {
   listenPort?: number;
 }
 export type EndpointNodeIR = Base &
-  (WireGuard | { kind: "endpoint"; protocol: "openvpn"; remotes: string[] });
+  (
+    | WireGuard
+    | {
+        kind: "endpoint";
+        protocol: "openvpn";
+        remotes: string[];
+        directives?: { key: string; value: string; category: string }[];
+      }
+  );
 export type NodeIR =
   | ProxyNodeIR
   | EndpointNodeIR
@@ -197,7 +194,14 @@ export interface GroupIR {
   members: string[];
   options: Obj;
 }
+export type Predicate =
+  | { op: "all" }
+  | { op: "match"; field: string; values: string[]; noResolve: boolean }
+  | { op: "and" | "or" | "not"; terms: Predicate[] };
 export interface RuleIR {
+  predicate?: Predicate;
+  raw?: unknown;
+  sourceFormat?: FormatId;
   match: string;
   args: string[];
   action: string;
@@ -225,6 +229,9 @@ export interface DocumentIR {
   duplicateNodes: number;
 }
 export interface FieldReport {
+  mapping?: string;
+  sourcePath?: string;
+  outputPath?: string;
   sourceId?: string;
   nodeId?: string;
   fieldPath: string;

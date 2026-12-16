@@ -20,7 +20,7 @@ el("run").onclick=async()=>{el("run").disabled=true;el("status").textContent="�
 try{const res=await fetch("/api/convert",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({input:el("input").value,target:el("format").value,version:el("version").value,mode:el("mode").value})})
 if(!res.ok)throw Error()
 const r=await res.json();el("status").textContent=r.formats.join(", ")+" · "+r.status;el("output").value=r.output||""
-el("diag").textContent=JSON.stringify(r.diagnostics,null,2);el("ir").textContent=JSON.stringify(r.ir,null,2)}
+el("diag").textContent=JSON.stringify({statistics:r.statistics,diagnostics:r.diagnostics,fields:r.fields},null,2);el("ir").textContent=JSON.stringify(r.ir,null,2)}
 catch{el("status").textContent="转换请求失败"}finally{el("run").disabled=false}}
 el("copy").onclick=async()=>{try{await navigator.clipboard.writeText(el("output").value);el("status").textContent="已复制"}catch{el("output").select()}}
 </script></html>`;
@@ -71,6 +71,7 @@ export default {
           status: result.status,
           output: result.output,
           diagnostics: result.diagnostics,
+          fields: result.fields,
           statistics: result.statistics,
           ir,
           formats: ir.sources[0]?.formats ?? [],

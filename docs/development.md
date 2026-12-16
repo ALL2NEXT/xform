@@ -10,12 +10,12 @@ pnpm build
 pnpm test
 ```
 
-设置 XFORM_BROWSER 为 Chrome 或 Chromium 可执行文件绝对路径后执行测试，未设置时仅跳过浏览器和浏览器 Worker 项。QuickJS 使用 quickjs-emscripten 内的独立 WASM 引擎。CI 运行构建和测试，外部网络核心另行检查。
+设置 XFORM_BROWSER 为 Chrome 或 Chromium 可执行文件绝对路径后执行测试，未设置时仅跳过浏览器和浏览器 Worker 项。QuickJS 使用 quickjs-emscripten 内的独立 WASM 引擎。CI 运行构建和测试，外部网络核心由 .github/workflows/interop.yml 手动或每周执行，分别运行 Windows x64、Linux x64 和 macOS ARM64 任务。
 
-Windows x64 的离线配置校验依赖五份官方发行包。下面的准备脚本会在缺少归档时联网下载，按本次样本的 SHA256 校验并解压到 .check，不会启动服务。哈希用于复现本次下载，不替代供应商签名验证。
+每个平台依赖六份官方发行包。pnpm verify 会在缺少归档时调用 curl 下载，以 scripts/sha256.json 校验后解压到 .check。需要 tar，Linux 还需 unzip。Windows 可选用准备脚本提前下载。哈希用于复现本次下载，不替代供应商签名验证。
 
 ```powershell
-./scripts/prepare-check.ps1
+node scripts/client-evidence.js
 pnpm verify
 ```
 
@@ -27,6 +27,8 @@ workerd test tests/worker.capnp
 ```
 
 Demo 入口为 apps/worker-demo/index.js。构建后在该目录用本地 Wrangler 的 dev 命令运行。POST /api/convert 接收 application/json，例如 `{"input":"trojan://demo@example.org:443","target":"mihomo","mode":"strict"}`。可选 version 为所选核心的精确版本。限制请求 256 KiB，不保存输入，响应 no-store，/sub 返回 404。
+
+互操作任务运行前应检查对应平台、归档 URL 和摘要；切换版本必须同步更新脚本、能力规则、样本和证据。客户端哈希检查需要访问 raw.githubusercontent.com。Linux 和 macOS 的执行情况以实际 CI 结果为准。
 
 ## 依赖和构建
 
