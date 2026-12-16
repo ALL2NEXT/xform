@@ -1,0 +1,20 @@
+{
+  "name": "@all2next/xform",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./iife": "./dist/xform.iife.js"
+  },
+  "dependencies": {
+    "js-yaml": "4.3.3"
+  }
+}
