@@ -1,3 +1,7 @@
+# Rust 范围说明
+
+> 本文记录 TypeScript 0.3.0 API。Rust alpha 的实际 API、作用域和限制见 [Rust 架构](rust-architecture.md) 与 [Rust 实现报告](rust-implementation-report.md)。
+
 # 同步 API
 
 输入使用字符串。批量输入使用只读字符串数组。目标可传格式名，等价于 scope 为 nodes 的 TargetSpec。

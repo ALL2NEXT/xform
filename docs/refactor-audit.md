@@ -1,5 +1,7 @@
 # 0.3.0 重构前审计
 
+> 本文是 TypeScript 0.3.0 重构前的审计记录，不是 Rust workspace 的结构审计。Rust 模块边界见 [Rust 架构](rust-architecture.md)。
+
 基线为 `45e7415961e9ac6d315a63c0b5a415a1194f9b7f`。本地和远端 `main` 在同一提交。Windows x64、Node 24.15.0 上锁定依赖安装、TypeScript strict、Biome、构建和 123 项原有测试通过。既有六个核心版本的官方配置检查通过。发布包直接依赖为 `js-yaml`，原生运行依赖为零。
 
 | 产物 | 字节 | gzip 字节 |

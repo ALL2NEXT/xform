@@ -1,5 +1,7 @@
 # 核心版本与迁移边界
 
+> 本文中的核心版本规则属于 TypeScript 0.3.0 基线。Rust alpha 不宣称已验证任何核心版本，见 [Rust 实现报告](rust-implementation-report.md)。
+
 2026-12-16 查询官方 latest release。省略 `TargetSpec.core` 时使用下表的固定默认值。显式版本继续支持已测历史结构。
 
 | 核心 | 固定默认 | 已重新运行的代表版本 |

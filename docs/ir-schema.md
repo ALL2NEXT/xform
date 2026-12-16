@@ -1,5 +1,7 @@
 # DocumentIR v1
 
+> 本文描述 TypeScript 0.3.0 的 DocumentIR。Rust 使用独立的 `PartialConfig` / `UnifiedConfig` 模型，见 [Rust 架构](rust-architecture.md) 和 [Rust PartialConfig](partial-config.md)。
+
 正式类型位于 packages/core/src/model，构建后从包入口导出。IR 是 SDK 内部数据接口。
 
 | 成员 | 约束 |

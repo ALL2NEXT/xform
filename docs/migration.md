@@ -1,5 +1,7 @@
 # 从 0.2.0 迁移到 0.3.0
 
+> 本文说明 TypeScript 包的历史 API 迁移。Rust 迁移版的兼容差异和未完成项见 [Rust 实现报告](rust-implementation-report.md)。
+
 - `@all2next/xform` 包入口、IIFE 全局 `Xform`、公共转换入口和 `schemaVersion: 1` 继续使用。公共类型增加可选的 OpenVPN 客户端、Naive、证书验证和 Profile 来源版本信息。对 Protocol 做穷尽匹配的下游需添加 naive 分支。传入旧 IR 时可先用 `validate` 检查，再调用 `encode`。
 - 省略核心版本时会写出 sing-box 1.14.9、Mihomo 1.19.35 或 Xray 26.11.9。下游需要原输出结构时，请在 `TargetSpec.core` 固定原版本。`getCapabilities()` 提供 `defaultVersions`。
 - 新版 Xray 对公网明文 VLESS 和 `allowInsecure: true` 有更严格的要求，目标版本无法接受时返回字段诊断。旧版 VLESS 保持嵌套格式；最新目标采用扁平结构。

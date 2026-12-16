@@ -1,5 +1,7 @@
 # 格式和边界
 
+> 本文描述 TypeScript 0.3.0 格式检测和输出范围。Rust alpha 的适配器覆盖以 [Rust 实现报告](rust-implementation-report.md) 为准。
+
 | 输入 | 检测和处理 |
 | --- | --- |
 | uri | 核对 scheme 和 authority，支持括号 IPv6、百分号编码、带说明文字的常见链接 |

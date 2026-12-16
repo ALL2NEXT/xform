@@ -1,5 +1,7 @@
 # 诊断与损失
 
+> 本文记录 TypeScript 0.3.0 的完整诊断清单。Rust alpha 的实际诊断枚举与限制见 [Rust 架构](rust-architecture.md) 和 [Rust 实现报告](rust-implementation-report.md)。
+
 结果包含 status、可空 output、nodes、extractedProfiles、diagnostics、fields 和 statistics。complete 表示所请求的投影未遇到已知错误或警告。partial 表示仅部分成功或兼容性未知，failed 表示无输出。统计分别记录原始节点、结构有效节点、实际发出、跳过及去重数量。
 
 | code | 处理建议 |

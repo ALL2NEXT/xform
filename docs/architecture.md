@@ -1,5 +1,7 @@
 # 架构
 
+> 本文描述 TypeScript 0.3.0 的目录和流水线。Rust workspace 的实际模块边界见 [Rust 架构](rust-architecture.md)，当前验证范围见 [Rust 实现报告](rust-implementation-report.md)。
+
 xform 是纯计算的 All2All SDK。输入适配器解码到 `DocumentIR`，输出适配器分别从 `NodeIR` 和 `ProfileIR` 生成目标。URI、JSON、YAML、INI 和 VPN 配置都走同一套分派。
 
 | 0.2.0 的位置 | 0.3.0 的位置和职责 |

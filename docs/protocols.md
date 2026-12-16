@@ -1,5 +1,7 @@
 # 节点语义
 
+> 本文描述 TypeScript 0.3.0 的协议支持。Rust alpha 的实际协议及字段映射以 [Rust 实现报告](rust-implementation-report.md) 为准。
+
 | 协议 | 已映射 | 边界 |
 | --- | --- | --- |
 | Shadowsocks | SIP002、旧式整体 Base64、2022 明文百分号 userinfo、SIP003 插件 | sing-box 仅放行 obfs-local 和 v2ray-plugin，Mihomo 仅映射简单 obfs，Xray 不写插件。未验证全部密码套件 |

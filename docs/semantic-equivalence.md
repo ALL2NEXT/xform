@@ -1,5 +1,7 @@
 # 语义比较
 
+> 本文记录 TypeScript 0.3.0 的语义比较和往返行为。Rust alpha 的实际验证范围见 [Rust 实现报告](rust-implementation-report.md)。
+
 compareSemantics(before, after, options?) 接收两份 DocumentIR，默认比较节点和策略。传 scope 为 nodes 或 outbounds 可排除独立策略，保留拨号依赖。ignoreNames 默认 true。比较按文档内的相对节点与组位置重新映射 ID，保留顺序。节点重排不保证等价，尤其是默认首出站会改变的配置。
 
 - equivalent 表示已检查的各维度一致。

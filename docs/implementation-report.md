@@ -1,5 +1,7 @@
 # xform 0.3.0 实现与验收报告
 
+本报告只记录保留在仓库中的 TypeScript 0.3.0 基线，不描述当前 Rust 迁移版。Rust 状态与验证范围见 [Rust 实现报告](rust-implementation-report.md)。
+
 基线为 `45e7415961e9ac6d315a63c0b5a415a1194f9b7f`。0.3.0 的代码与验证均在当前工作区完成。
 
 ## 架构

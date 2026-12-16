@@ -1,5 +1,7 @@
 # 能力查询与作用域
 
+> 本文描述 TypeScript 0.3.0 的格式、核心和客户端能力矩阵。Rust alpha 尚无已验证的版本/客户端能力表；实际范围见 [Rust 实现报告](rust-implementation-report.md)。
+
 `getSupportedFormats()` 返回输入形态、输出作用域、节点、Endpoint、策略组、引用、版本及方言能力。`getSupportedProtocols()` 用于发现已有映射的协议，具体字段组合由预检和实际回读决定。OpenVPN 保留原始抽取能力，受限的 TLS 客户端配置也可双向生成。
 
 `getCapabilities(target)` 汇集三种独立证据。

@@ -1,5 +1,7 @@
 # 客户端能力证据
 
+> 本文的客户端证据属于 TypeScript 0.3.0 基线。Rust alpha 尚未迁移或验证这些客户端组合，见 [Rust 实现报告](rust-implementation-report.md)。
+
 | 客户端 | 依据 | 已覆盖的 URI 子集 |
 | --- | --- | --- |
 | v2rayNG 2.3.15 | [VlessFmt](https://github.com/2dust/v2rayNG/blob/57907cf354d9769200ed4717b4430d605abe0952/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/VlessFmt.kt)、[FmtBase](https://github.com/2dust/v2rayNG/blob/57907cf354d9769200ed4717b4430d605abe0952/V2rayNG/app/src/main/java/com/v2ray/ang/fmt/FmtBase.kt) | VLESS、常用 TLS 和 Reality 参数、gRPC、XHTTP mode 和 extra。导出使用 insecure=0/1 |

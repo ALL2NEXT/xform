@@ -2,7 +2,29 @@
 
 轻量的代理配置转换 SDK。输入文本，返回转换结果、可编辑的 IR 和结构化诊断。核心同步运行，无网络请求、文件访问、脚本执行或自动路由。MIT 授权。
 
-**0.3.0 开发版。** 在仓库根目录用 Node 24 和 pnpm 10.20.0 构建。
+## Rust 迁移版（0.4.0-alpha.1）
+
+仓库新增 Rust Cargo Workspace，旧 TypeScript 0.3.0 保留为兼容参考。当前 Rust 支持四种格式的节点双向映射、sing-box / Mihomo 的有限出站组、三种核心格式的受限 Profile 生成，以及 Xray、sing-box、Mihomo 的路由规则片段子集。Profile 会组合当前已建模的节点、策略组、路由、部分 DNS 和全局字段；Xray 与 sing-box 支持基本 SOCKS/HTTP 入站映射，sing-box 还支持 mixed 入站。同格式原生扩展可以原样保留，未映射的跨格式字段会诊断并跳过。完整 DNS、入站高级字段、RuleSet 和版本能力仍未迁移，详见 [Rust 实现报告](docs/rust-implementation-report.md)。
+
+```sh
+cargo fmt --all -- --check
+cargo check --workspace
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace
+cargo check -p xform-wasm --target wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+cargo build -p xform-wasm --target wasm32-unknown-unknown
+wasm-bindgen target/wasm32-unknown-unknown/debug/xform_wasm.wasm --target nodejs --out-dir .check/wasm
+node scripts/test-wasm-smoke.cjs
+```
+
+如需格式化代码，去掉 `fmt` 命令中的 `--check`。本地 Windows 若 rustup 的 `stable` 默认 GNU 工具链缺少 `dlltool`，可安装 MSVC 工具链并在命令中使用 `+stable-x86_64-pc-windows-msvc`。
+
+Rust 架构与 API 说明见 [Rust 架构](docs/rust-architecture.md) 和 [Rust 开发与验证](docs/development.md#rust-workspace)。
+
+## TypeScript 0.3.0 参考实现
+
+以下 ESM、IIFE、格式矩阵、客户端兼容和 0.3.0 验收说明描述的是现存 TypeScript 基线，不代表 Rust 已提供同等覆盖。基线在仓库根目录用 Node 24 和 pnpm 10.20.0 构建。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -49,9 +71,9 @@ const { status, output } = JSON.parse(reply)
 | format | 输入 | 输出 |
 | --- | --- | --- |
 | uri / base64 | 单行、多行、订阅 | 节点列表、标准 Base64 |
-| mihomo | Clash/Mihomo YAML、JSON | YAML、部分策略 |
-| sing-box | JSON | JSON、部分策略、WireGuard、受限 OpenVPN |
-| xray | Xray/V2Ray 风格 JSON | 单用户出站、WireGuard、部分路由 |
+| mihomo | Clash/Mihomo YAML、JSON | YAML、部分策略、规则片段 |
+| sing-box | JSON | JSON、部分策略、规则片段、WireGuard、受限 OpenVPN |
+| xray | Xray/V2Ray 风格 JSON | 单用户出站、WireGuard、规则片段 |
 | surge / loon / quantumult-x | 本地代理段子集 | SS、HTTP、部分 Trojan 等 |
 | wireguard / openvpn | 多 Peer / 多 Remote 提取 | 单接口多 Peer CONF、受限 TLS 客户端 OVPN |
 
@@ -104,3 +126,5 @@ if (check.after) {
 - **输出、IR、来源记录含敏感信息**，请勿写入日志或提交真实订阅。只将宿主信任的骨架传给 hydrate。Demo 不提供远程订阅获取。
 
 [API](docs/api.md) · [架构](docs/architecture.md) · [IR](docs/ir-schema.md) · [格式](docs/formats.md) · [能力](docs/capabilities.md) · [诊断](docs/diagnostics.md) · [互操作](docs/interoperability.md) · [开发](docs/development.md) · [实现报告](docs/implementation-report.md)
+
+Rust 迁移说明：[架构](docs/rust-architecture.md) · [实现报告](docs/rust-implementation-report.md)

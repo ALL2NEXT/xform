@@ -1,5 +1,33 @@
 # 开发与复现
 
+## Rust Workspace
+
+Rust 迁移版的当前实现范围和平台验证状态见 [Rust 实现报告](rust-implementation-report.md)。在仓库根目录运行：
+
+```sh
+cargo fmt --all -- --check
+cargo check --workspace
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace
+rustup target add wasm32-unknown-unknown
+cargo check -p xform-wasm --target wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+cargo build -p xform-wasm --target wasm32-unknown-unknown
+wasm-bindgen target/wasm32-unknown-unknown/debug/xform_wasm.wasm --target nodejs --out-dir .check/wasm
+node scripts/test-wasm-smoke.cjs
+cargo build --release -p xform-ffi
+cargo run -p xform-ffi --features bindgen-cli --bin uniffi-bindgen -- generate target/release/libxform_ffi.so --language kotlin --out-dir .check/ffi-kotlin
+cargo run -p xform-ffi --features bindgen-cli --bin uniffi-bindgen -- generate target/release/libxform_ffi.so --language swift --out-dir .check/ffi-swift
+```
+
+Workspace 分为 `xform-core`、`xform-wasm` 和 `xform-ffi`。WASM 有 `wasm-bindgen-test` 集成测试，Linux CI 在 Node 中运行；`scripts/test-wasm-smoke.cjs` 也可在 Windows 上直接加载生成的 Node 模块并检查两个导出。UniFFI CLI 通过 `xform-ffi` 的 `bindgen-cli` feature 运行；上述绑定命令以 Linux `.so` 为例，Windows 请将库路径换为 `target/release/xform_ffi.dll`。Kotlin/Swift 宿主编译与调用尚未验证。本机的 MSVC Rust 工具链可用 `cargo +stable-x86_64-pc-windows-msvc ...` 选择。
+
+Rust 源码边界、适配器覆盖以及 Sans-I/O 约束见 [Rust 架构](rust-architecture.md)。
+
+Rust 模型与运行边界的说明： [PartialConfig](partial-config.md)、[合并策略](merge-policy.md)、[引用绑定](references.md)、[规则 AST](rules-ast.md)、[资源映射](resource-mapping.md)、[WASM](wasm.md)、[FFI](ffi.md)、[安全与限制](security.md)。当前支持范围及验证结果以 [Rust 实现报告](rust-implementation-report.md) 为准。
+
+## TypeScript 0.3.0 基线
+
 需要 Node 24 和 pnpm 10.20.0。没有 pnpm 时可用 `npx -y pnpm@10.20.0`。
 
 ```sh
