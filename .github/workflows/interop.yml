@@ -1,11 +1,33 @@
 name: interoperability
 on:
   workflow_dispatch:
+    inputs:
+      probe:
+        description: Try one stable core/version with the upstream asset digest
+        required: false
+        type: string
   schedule:
     - cron: '15 3 * * 1'
 permissions:
   contents: read
 jobs:
+  releases:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npx -y pnpm@10.20.0 install --frozen-lockfile
+      - run: npm run build
+      - run: npm run releases
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-releases
+          path: .check/core-releases.json
+          include-hidden-files: true
   configs:
     strategy:
       fail-fast: false
@@ -19,6 +41,18 @@ jobs:
           node-version: 24
       - run: npx -y pnpm@10.20.0 install --frozen-lockfile
       - run: npm run build
-      - run: node --test tests/clients.test.js tests/stage2.test.js
+      - run: npm test
       - run: node scripts/client-evidence.js
       - run: npm run verify
+      - if: ${{ always() && inputs.probe != '' }}
+        shell: bash
+        env:
+          XFORM_PROBE: ${{ inputs.probe }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run verify -- --probe "$XFORM_PROBE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: core-config-checks-${{ matrix.os }}
+          path: .check/interoperability-*.json
+          include-hidden-files: true

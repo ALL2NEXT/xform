@@ -13,6 +13,7 @@
 | REFERENCE_DANGLING / DEPENDENCY_CYCLE / GROUP_EMPTY | 修复关系或补充成员，不自动回退 |
 | PROFILE_LOSS | 检查 status 是否为 excluded-by-scope |
 | VERSION_UNSUPPORTED | 指定版本未开放该投影 |
+| CORE_BUILD_FEATURE_REQUIRED | 用 core.features 声明实际核心构建包含的必要特性 |
 | CORE_CAPABILITY_UNKNOWN / CLIENT_CAPABILITY_UNKNOWN | 尚无足够验证依据 |
 | RESOURCE_REQUIRED | 存在外部资源或脚本引用，核心不会执行 |
 | ROUNDTRIP_MISMATCH | 真实文本重新解析后语义不同，查看 differences |

@@ -2,10 +2,11 @@
 
 轻量的代理配置转换 SDK。输入文本，返回转换结果、可编辑的 IR 和结构化诊断。核心同步运行，无网络请求、文件访问、脚本执行或自动路由。MIT 授权。
 
-**0.2.0 开发版，尚未发布。** 在仓库根目录用 Node 24 和 pnpm 10.20.0 构建。
+**0.3.0 开发版。** 在仓库根目录用 Node 24 和 pnpm 10.20.0 构建。
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm architecture
 pnpm build
 pnpm test
 ```
@@ -49,10 +50,10 @@ const { status, output } = JSON.parse(reply)
 | --- | --- | --- |
 | uri / base64 | 单行、多行、订阅 | 节点列表、标准 Base64 |
 | mihomo | Clash/Mihomo YAML、JSON | YAML、部分策略 |
-| sing-box | JSON | JSON、部分策略、指定版本 WireGuard |
-| xray | Xray/V2Ray 风格 JSON | 单用户服务器出站 |
+| sing-box | JSON | JSON、部分策略、WireGuard、受限 OpenVPN |
+| xray | Xray/V2Ray 风格 JSON | 单用户出站、WireGuard、部分路由 |
 | surge / loon / quantumult-x | 本地代理段子集 | SS、HTTP、部分 Trojan 等 |
-| wireguard / openvpn | 多 Peer / 多 Remote 提取 | 单接口多 Peer CONF，OVPN 仅输入 |
+| wireguard / openvpn | 多 Peer / 多 Remote 提取 | 单接口多 Peer CONF、受限 TLS 客户端 OVPN |
 
 ## 协议矩阵
 
@@ -65,8 +66,9 @@ const { status, output } = JSON.parse(reply)
 | AnyTLS、Hysteria2、TUIC | ✓ | ✓ | ✓ | — |
 | SSR | ✓ | ✓ | — | — |
 | Hysteria v1 | — | ✓ | ✓ | — |
-| WireGuard | — | — | 指定版本子集 | — |
-| Naive、MASQUE、OpenVPN | — | — | — | — |
+| WireGuard | — | ✓ | ✓ | ✓ |
+| Naive、OpenVPN | — | — | 受限构建与配置 | — |
+| MASQUE | — | — | — | — |
 
 ## 混合输入、目标版本和往返验证
 
@@ -92,11 +94,11 @@ if (check.after) {
 
 移动端可将 IIFE 随应用打包，在隔离的 JS 上下文加载一次，每次传入 JSON 字符串并读取 Xform.invoke 的返回值。桥接不需要 DOM 或 Node。不要将返回的凭证写入移动端调试日志。
 
-真实运行配置检查覆盖 sing-box 1.10.0、1.11.0、1.12.0，Mihomo 1.19.10，Xray 25.6.8、25.9.5。v2rayNG、v2rayN 和 NekoBox 仅核对了解析源码。详见[客户端证据](docs/client-compatibility.md)、[版本矩阵](docs/version-matrix.md)、[语义比较](docs/semantic-equivalence.md)和[迁移说明](docs/migration.md)。
+默认版本为 sing-box 1.14.9、Mihomo 1.19.35、Xray 26.11.9。三家最新正式版与历史代表版本均完成 Windows 官方配置检查。v2rayNG、v2rayN 和 NekoBox 的客户端证据来自固定版本的解析源码。详见[客户端证据](docs/client-compatibility.md)、[版本矩阵](docs/version-matrix.md)、[语义比较](docs/semantic-equivalence.md)和[迁移说明](docs/migration.md)。
 
 ## 如何处理损失
 
-- 默认只导出节点。排除 DNS、规则等会产生 `excluded-by-scope` 信息，必要代理链无法输出时会跳过依赖它的节点。
+- 默认只导出节点。排除 DNS、规则等会产生 `excluded-by-scope` 信息，必要代理链无法输出时会跳过依赖它的节点。跨核心策略需明确默认动作。
 - `best-effort` 允许独立有效节点继续转换。检查 `status`、`statistics`、`fields` 和 `diagnostics`。严格模式遇到警告或错误时返回空输出。空组不会自动改成 DIRECT。
 - 未识别的原生字段可能导致整条节点被拒绝。多用户 Xray、复杂分流、外部规则、全量 DNS 和跨内核默认值差异尚未覆盖。客户端规则仅覆盖已核对的版本及参数组合。
 - **输出、IR、来源记录含敏感信息**，请勿写入日志或提交真实订阅。只将宿主信任的骨架传给 hydrate。Demo 不提供远程订阅获取。

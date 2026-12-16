@@ -14,7 +14,7 @@
 | compareSemantics(a,b,options?) | 两份 DocumentIR 的状态、差异路径和诊断 |
 | roundtrip(input,target,options?) | before、conversion、实际重读的 after、语义比较结果 |
 | getSupportedFormats() / getSupportedProtocols(format?) | 格式范围和协议名列表 |
-| getCapabilities(target?) | 版本规则、客户端证据及未确认状态 |
+| getCapabilities(target?) | 格式范围、固定默认版本、核心规则及客户端证据 |
 | emitFragments(doc,target,options?) | output、status、fields、diagnostics，JSON 输出另有 outbounds、endpoints |
 | invoke(requestJson) | JSON 字符串，method 可选 detect、parse、convert、convertBatch、roundtrip、getCapabilities、getSupportedFormats、getSupportedProtocols，批量数组放在 input |
 
@@ -37,6 +37,6 @@ const hydrate = local("sing-box", "1.12.0")
 const result = convert(input, target, { hydrate })
 ```
 
-预设仅在 profile 范围启用。local 增加日志和本地 10808 监听，mihomoRules() 增加 DNS 和示例拒绝规则。不会自动合并同名段。未指定 core 时不能使用带版本的预设。
+预设仅在 profile 范围启用。local 增加日志和本地 10808 监听，mihomoRules() 增加 DNS 和示例拒绝规则。不会自动合并同名段。预设显式指定版本时需和目标版本匹配。省略目标核心时按固定默认版本检查。
 
-source 可选 version 和 dialect，声明真实输入环境。已知同版本保留 DNS 和入站时还应将相同 source 传给 encode。limits.output 默认 8000000 个 UTF-16 代码单元。limits 默认值按整个批次计。input 为 2000000 个 UTF-16 代码单元，decoded 为 4000000 单位的展开预算，depth 为 48，unwrap 为 3，nodes 为 5000，blocks 为 10000，aliases 为 100。展开预算也计入结构键和值，非精确字节数。桥接始终使用默认限制。encode 对直接输入的 IR、目标与预设执行结构和预算检查。外部配置文本应先 parse，拒绝带访问器、循环或特殊原型的非数据对象。
+source 可选 version 和 dialect，声明真实输入环境。解析会将已知版本记录在 Profile，encode 可用显式 source 覆盖。旧 IR 可以在 encode 时补充来源版本。limits.output 默认 8000000 个 UTF-16 代码单元。limits 默认值按整个批次计。input 为 2000000 个 UTF-16 代码单元，decoded 为 4000000 单位的展开预算，depth 为 48，unwrap 为 3，nodes 为 5000，blocks 为 10000，aliases 为 100。展开预算也计入结构键和值，非精确字节数。桥接始终使用默认限制。encode 对直接输入的 IR、目标与预设执行结构和预算检查。外部配置文本应先 parse，拒绝带访问器、循环或特殊原型的非数据对象。

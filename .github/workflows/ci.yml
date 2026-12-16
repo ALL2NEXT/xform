@@ -13,6 +13,7 @@ jobs:
       - run: npx -y pnpm@10.20.0 install --frozen-lockfile
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm run architecture
       - run: npm run build
       - run: npx --no-install tsc --strict --noEmit --target es2020 --module nodenext packages/core/dist/index.d.ts
       - run: npm test

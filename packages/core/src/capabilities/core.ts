@@ -1,19 +1,23 @@
-import {
-  type Diagnostic,
-  issue,
-  type ProxyNodeIR,
-  type TargetSpec,
-} from "../ir.js";
-import { adapters } from "../registry.js";
+import { type Diagnostic, issue } from "../diagnostics/diagnostic.js";
+import type { ProxyNodeIR } from "../model/node.js";
+import type { TargetSpec } from "../model/target.js";
+import { formatCapabilities } from "./formats/registry.js";
+import { rules } from "./registry.js";
+import { resolveRule } from "./resolver.js";
 import {
   compareVersion,
-  coreCapabilities,
-  resolveRule,
-  rules,
-} from "./rules.js";
+  defaultVersions,
+  effectiveCore,
+  isCore,
+  knownVersion,
+} from "./cores/versions.js";
 
 // Only configuration shapes exercised by scripts/verify.js qualify here.
-function supportedShape(n: ProxyNodeIR, core: string) {
+function supportedShape(
+  n: ProxyNodeIR,
+  target: NonNullable<TargetSpec["core"]>,
+) {
+  const core = target.name;
   const t = n.transport,
     s = n.security;
   if (
@@ -23,6 +27,8 @@ function supportedShape(n: ProxyNodeIR, core: string) {
     s.pin ||
     s.ech ||
     s.certificates ||
+    s.certificateSha256 ||
+    s.verifyNames ||
     s.fingerprint ||
     s.kind === "reality" ||
     t.extra ||
@@ -63,6 +69,16 @@ function supportedShape(n: ProxyNodeIR, core: string) {
       return n.alterId === 0 && n.cipher === "auto" && s.kind === "none";
     case "trojan":
       return s.kind === "tls";
+    case "naive":
+      return (
+        core === "sing-box" &&
+        compareVersion(target.version, defaultVersions["sing-box"]) === 0 &&
+        s.kind === "tls" &&
+        n.quic === false &&
+        !!n.username &&
+        !!n.password &&
+        !!target.features?.includes("with_naive_outbound")
+      );
     case "anytls":
       return core === "sing-box" || core === "mihomo";
     case "hysteria2":
@@ -91,14 +107,12 @@ export function checkCore(n: ProxyNodeIR, target: TargetSpec) {
     link = f === "uri" || f === "base64";
   const fail = (field: string, code: string) =>
     errors.push({ ...issue(code, n, field, "unsupported", "analyze"), target });
-  const core = target.core;
+  const core = effectiveCore(target);
   if (core) {
     const version = core.version;
     if (
-      !Array.isArray(coreCapabilities[core.name]) ||
-      (!coreCapabilities[core.name].some(
-        (v) => compareVersion(version, v) === 0,
-      ) &&
+      !isCore(core.name) ||
+      (!knownVersion(core.name, version) &&
         !(
           core.name === "sing-box" && /^v?1\.(10|11|12)\.\d+$/.test(version)
         )) ||
@@ -123,19 +137,16 @@ export function checkCore(n: ProxyNodeIR, target: TargetSpec) {
     )
       fail("protocol", "VERSION_UNSUPPORTED");
     else if (
-      !adapters[
-        core.name as TargetSpec["format"]
-      ]?.capabilities.protocols.includes(p) ||
-      !adapters[
-        core.name as TargetSpec["format"]
-      ]?.capabilities.transports.includes(t.kind)
+      !formatCapabilities[core.name].protocols.includes(p) ||
+      !formatCapabilities[core.name].transports.includes(t.kind)
     )
       fail("protocol", "VERSION_UNSUPPORTED");
     else if (
-      link ||
-      core.features?.length ||
-      !coreCapabilities[core.name].includes(version) ||
-      !supportedShape(n, core.name)
+      target.core &&
+      (link ||
+        (core.features?.length && n.protocol !== "naive") ||
+        !knownVersion(core.name, version) ||
+        !supportedShape(n, core))
     )
       errors.push({
         ...issue("CORE_CAPABILITY_UNKNOWN", n, "core", "unknown", "analyze"),

@@ -1,37 +1,47 @@
 # 开发与复现
 
-使用 Node 24、pnpm 10.20.0。没有 pnpm 时把命令前缀替换为 npx -y pnpm@10.20.0。Windows 下采用 hoisted 布局，Demo 直接相对导入核心产物。测试从真实 dist 加载，编辑源码后必须重新构建。
+需要 Node 24 和 pnpm 10.20.0。没有 pnpm 时可用 `npx -y pnpm@10.20.0`。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm lint
+pnpm architecture
 pnpm build
 pnpm test
 ```
 
-设置 XFORM_BROWSER 为 Chrome 或 Chromium 可执行文件绝对路径后执行测试，未设置时仅跳过浏览器和浏览器 Worker 项。QuickJS 使用 quickjs-emscripten 内的独立 WASM 引擎。CI 运行构建和测试，外部网络核心由 .github/workflows/interop.yml 手动或每周执行，分别运行 Windows x64、Linux x64 和 macOS ARM64 任务。
+测试从真实 `dist` 加载。CI 对 ESM、IIFE、NodeNext 声明、架构依赖和回归执行检查。测试目录按格式、能力、环形、互操作、回归、安全和运行环境组织，合成样本位于 `tests/fixtures/`。
 
-每个平台依赖六份官方发行包。pnpm verify 会在缺少归档时调用 curl 下载，以 scripts/sha256.json 校验后解压到 .check。需要 tar，Linux 还需 unzip。Windows 可选用准备脚本提前下载。哈希用于复现本次下载，不替代供应商签名验证。
-
-```powershell
-node scripts/client-evidence.js
-pnpm verify
-```
-
-在安装有 workerd 的环境可用测试入口运行真实 Worker 测试，无需部署。
+设置 `XFORM_BROWSER` 为 Chromium 可执行文件路径可运行浏览器及 Web Worker 测试。设置 `XFORM_WEBKIT=1` 可使用 Playwright 安装的 WebKit 检查 JavaScriptCore。QuickJS 使用独立 WASM 引擎。
 
 ```sh
+node node_modules/playwright-core/cli.js install webkit
 pnpm exec esbuild tests/worker-entry.js --bundle --format=esm --outfile=.check/demo.js
 workerd test tests/worker.capnp
 ```
 
-Demo 入口为 apps/worker-demo/index.js。构建后在该目录用本地 Wrangler 的 dev 命令运行。POST /api/convert 接收 application/json，例如 `{"input":"trojan://demo@example.org:443","target":"mihomo","mode":"strict"}`。可选 version 为所选核心的精确版本。限制请求 256 KiB，不保存输入，响应 no-store，/sub 返回 404。
+`apps/worker-demo/index.js` 是本地 Worker 入口。版本选择显示内置默认和历史版本。构建后可在 Demo 目录用 Wrangler 本地运行。转换接口接收 JSON，目标核心可显式传入版本。请求限制为 256 KiB。响应使用 no-store。
 
-互操作任务运行前应检查对应平台、归档 URL 和摘要；切换版本必须同步更新脚本、能力规则、样本和证据。客户端哈希检查需要访问 raw.githubusercontent.com。Linux 和 macOS 的执行情况以实际 CI 结果为准。
+## 第三方检查
 
-## 依赖和构建
+```sh
+pnpm releases
+pnpm verify
+pnpm verify sing-box/1.14.9 xray/26.11.9
+pnpm verify --probe sing-box/1.14.9
+node scripts/client-evidence.js
+```
 
-TypeScript strict 生成声明。esbuild 将 ESM 和全局 Xform IIFE 打包至 ES2020。构建时使用 TypeScript AST 检查禁用标识符，同时输出原始及 gzip 字节数。运行代码依赖 js-yaml 4.3.3（MIT，许可证复制到 dist）。其 CLI 依赖 argparse 2.0.1（Python-2.0），不包含在运行包的 JS 中。没有运行时原生扩展。esbuild、Biome、Playwright、QuickJS 等只用于开发验证。
+`releases` 读取官方稳定版和迁移信息，结果写入 `.check/core-releases.json`。默认 `verify` 使用已有清单和 `scripts/sha256.json`。指定 `--probe core/version` 时，只检查明确选择的正式版本，未固定的归档使用 GitHub release 公布的 SHA256。探测报告与固定档案分开保存。CI 对 Windows x64、Linux x64 和 macOS ARM64 生成报告。工具使用 curl、tar，Linux 的 Xray 归档使用 unzip。
 
-新增格式要同步更新格式联合类型、检测、注册表、字段和版本检查、序列化、测试及文档。测试应从真实输出文本重新解析，使用合成值。第三方核心程序和缓存不得提交。
+归档和运行期依赖只解包到 `.check`。样本使用合成凭证、保留域名和测试地址。新增版本需要核对源码、迁移语义、配置检查结果，再更新内置默认和支持清单。SDK 调用阶段保持纯计算。
+
+## 性能与依赖
+
+```sh
+pnpm benchmark
+node scripts/benchmark.js .check/baseline/index.js packages/core/dist/index.js
+```
+
+基准运行单条解析、单条 URI 到 Mihomo 转换、1,000 条 URI 到 sing-box。每项预热后取五组的单次耗时中位数。构建脚本报告原始、gzip 字节数，并将 js-yaml 的 MIT 许可证复制到 dist。开发使用的 esbuild、Biome、Playwright、QuickJS 和第三方核心均位于 SDK 运行边界之外。

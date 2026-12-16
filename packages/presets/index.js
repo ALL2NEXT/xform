@@ -1,12 +1,17 @@
-const versions = {
-  "sing-box": ["1.10.0", "1.11.0", "1.12.0"],
-  xray: ["25.6.8", "25.9.5"],
-  mihomo: ["1.19.10"],
-};
 /** Explicit, local-only development skeleton. No automatic routing. */
+const formats = ["sing-box", "xray", "mihomo"];
+
+function checkVersion(version) {
+  if (
+    version !== undefined &&
+    (typeof version !== "string" || !/^v?\d+\.\d+\.\d+$/.test(version))
+  )
+    throw RangeError("Invalid core version");
+}
+
 export function local(format, version) {
-  if (!Object.hasOwn(versions, format) || !versions[format].includes(version))
-    throw RangeError("Unknown version");
+  if (!formats.includes(format)) throw RangeError("Unknown format");
+  checkVersion(version);
   const config =
     format === "mihomo"
       ? { "mixed-port": 10808, "allow-lan": false, "log-level": "warning" }
@@ -41,7 +46,8 @@ export function local(format, version) {
     purpose: "Local development listener on port 10808 and warning logs",
   };
 }
-export function mihomoRules() {
+export function mihomoRules(version) {
+  checkVersion(version);
   return {
     id: "mihomo.local-rules",
     features: [],
@@ -50,7 +56,7 @@ export function mihomoRules() {
     security: "plain DNS to 1.1.1.1",
     evidence: "scripts/verify.js",
     format: "mihomo",
-    version: "1.19.10",
+    version,
     purpose: "Reject example.invalid and use 1.1.1.1 for DNS",
     config: {
       dns: { enable: true, nameserver: ["1.1.1.1"] },

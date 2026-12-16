@@ -7,8 +7,11 @@
     "build": "node scripts/build.js",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint packages apps tests scripts",
-    "test": "node --test tests/*.test.js",
-    "verify": "node scripts/verify.js"
+    "test": "node --test \"tests/**/*.test.js\"",
+    "verify": "node scripts/verify.js",
+    "architecture": "node scripts/architecture.js",
+    "releases": "node scripts/check-releases.js",
+    "benchmark": "node scripts/benchmark.js"
   },
   "devDependencies": {
     "typescript": "5.9.3",

@@ -1,5 +1,6 @@
 import {
   coreCapabilities,
+  defaultVersions,
   encode,
   parse,
 } from "../../packages/core/dist/index.js";
@@ -13,8 +14,8 @@ const page = `<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="v
 <main><section><label>输入配置<textarea spellcheck="false" id="input" placeholder="粘贴 URI、订阅、YAML 或 JSON"></textarea></label></section><section><label>转换结果<textarea readonly id="output"></textarea></label><button id="copy">复制输出</button></section></main>
 <details open><summary>诊断信息</summary><pre id="diag"></pre></details><details><summary>查看 IR</summary><pre id="ir"></pre></details>
 <script>
-const el=id=>document.getElementById(id),versions=${JSON.stringify(coreCapabilities)}
-el("format").onchange=()=>el("version").replaceChildren(new Option("仅格式",""),...(versions[el("format").value]||[]).map(v=>new Option(v,v)))
+const el=id=>document.getElementById(id),versions=${JSON.stringify(coreCapabilities)},defaults=${JSON.stringify(defaultVersions)}
+el("format").onchange=()=>el("version").replaceChildren(new Option(defaults[el("format").value]?"默认 "+defaults[el("format").value]:"仅格式",""),...(versions[el("format").value]||[]).map(v=>new Option(v,v)))
 el("format").onchange()
 el("run").onclick=async()=>{el("run").disabled=true;el("status").textContent="转换中";el("output").value="";el("diag").textContent=el("ir").textContent=""
 try{const res=await fetch("/api/convert",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({input:el("input").value,target:el("format").value,version:el("version").value,mode:el("mode").value})})

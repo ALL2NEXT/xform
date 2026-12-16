@@ -1,9 +1,19 @@
 # 能力查询与作用域
 
-格式层的 FormatCapability 描述节点协议、传输、依赖。getSupportedFormats() 补充文档的输入、输出和 profile 范围。列出协议仅说明存在某种映射，例如 OpenVPN 仅能解析。具体组合还要经过 validate、check 和实际编码回读。
+`getSupportedFormats()` 返回输入形态、输出作用域、节点、Endpoint、策略组、引用、版本及方言能力。`getSupportedProtocols()` 用于发现已有映射的协议，具体字段组合由预检和实际回读决定。OpenVPN 保留原始抽取能力，受限的 TLS 客户端配置也可双向生成。
 
-核心层将已校验版本、功能生命周期和参数形状分开维护。capabilities/rules.ts 定义 CoreCapability、版本比较和证据，core.ts 处理组合。compareVersion 接受可选 v 前缀的三段非负整数，非法值不参与排序。since 包含下界，until 是证据覆盖的开区间上界，并不表示已被移除。removed 和 deprecated 独立表示移除与弃用。缺少必要构建特性时规则可返回 build-feature-required。
+`getCapabilities(target)` 汇集三种独立证据。
 
-客户端层依据独立版本及 URI 导入字段判断。clientCapabilities 的 keys 表示在不同协议中查阅过的字段集合，不能将所有字段外推到每种协议。getCapabilities(target) 返回规则证据，不会执行外部程序。实际使用先传入 target 调用 analyze 或 convert，再检查诊断。未知核心或客户端组合在严格模式下拒绝。
+| 层 | 负责内容 |
+| --- | --- |
+| 格式 `FormatCapability` | 表达能力及目标结构限制，包括文本、列表、文档和片段 |
+| 核心 `CoreCapability` | 精确版本、字段、生命周期及构建特性，默认版本见 `defaultVersions` |
+| 客户端 `ClientCapability` | 精确客户端版本能否导入指定分享语义 |
 
-参见[核心矩阵](version-matrix.md)、[客户端证据](client-compatibility.md)与[互操作记录](interoperability.md)。
+`compareVersion` 接受可选 `v` 前缀的三段非负整数。`since` 为覆盖下界，`until` 为证据区间的开上界。`deprecated` 和 `removed` 描述生命周期。对未逐个验证的目标版本，规则的覆盖推算可显示为 `inferred`。缺少源码或文档依据时显示 `unknown`。已确知不可用的规则显示 `unsupported`、`removed` 或 `build-feature-required`。
+
+`runtime-verified` 限于互操作报告列出的二进制和样本；`source-confirmed` 和 `documentation-confirmed` 分别标注固定版本源码和文档。客户端规则的 `keys` 是已查阅字段的合集，需要结合协议判断。严格模式会拒绝能力未知或实际丢失的组合。
+
+默认版本是发布时固定的值。宿主可通过 `TargetSpec.core` 明确指定旧版、精确构建及 `features`。没有隐式版本查询。
+
+[核心版本与迁移边界](version-matrix.md) · [客户端证据](client-compatibility.md) · [真实配置检查](interoperability.md)
